@@ -58,14 +58,49 @@ reports/                       proposal, status update, final report (LaTeX)
 
 Every module currently contains only a docstring with a TODO list describing what to implement.
 
-## Shared env API (agree on this first)
+## Env API (agreed)
 
 ```
+CafeEnv(config: dict)                      # all parameters from configs/*.yaml, no constants in code
 env.reset(seed)            -> obs
-env.step(a)                -> obs, R, done, info      # info["tau"] = ticks elapsed
+env.step(a)                -> obs, R, done, info
 env.valid_actions()        -> list[int]
-env.clone()                -> deep copy (MCTS)
+env.valid_mask()           -> np.ndarray[bool]  (len = n_actions)
+env.orders_view()          -> read-only list of order info for heuristics / MCTS
+env.clone()                -> deep copy incl. RNG state
+env.reseed(seed)           -> regenerate FUTURE arrivals (MCTS must not know the future)
+env.resample_hidden_types(rng) -> redraw hidden type + residual patience of waiting customers from beliefs
 ```
+
+### Decisions
+
+1. **Action indices.** `0..N_MAX-1` = `advance(i)` where *i* is the i-th **oldest** open order
+   (slots are re-sorted by arrival time after every step), `N_MAX` = `pre_shot`, `N_MAX+1` = `wait`.
+2. **Decision epochs.** `step` returns when the arm is free **and** some action other than `wait`
+   is valid. Ticks where only `wait` is possible are skipped automatically and counted in `tau`.
+   `wait` stays available as a deliberate choice whenever alternatives exist.
+3. **Randomness / common random numbers.** `reset(seed)` pre-generates the whole exogenous stream
+   for the episode: arrival ticks, drinks, hidden patience types, and patience durations
+   (geometric, drawn at arrival instead of a per-tick coin flip). Action-dependent randomness
+   (dispense noise, later spills) uses a **separate** generator. Same seed ⇒ same customers for every policy.
+4. **Hidden information.** The patience type lives in a private attribute (`_ptype`, `_patience`).
+   No policy reads it; only `resample_hidden_types()` touches it. DQN sees only `obs` + mask;
+   heuristics and MCTS use `orders_view()` (slot, drink, wait, remaining time, belief).
+5. **`step` return value.** Own 4-tuple `(obs, R, done, info)`, not the Gymnasium 5-tuple.
+   `R = Σ_k γ^k r_k` is already discounted **inside** the macro action; γ lives in the config.
+   `info["tau"]` = ticks elapsed. Closing time (`T_END`) is terminal (`done=True`).
+6. **Invalid actions** raise an exception (catches masking bugs instead of silently turning them into `wait`).
+7. **Events.** `info["events"]` is a list of dicts
+   `{"type": "deliver" | "abandon" | "balk" | "waste", "t": int, "order_id": int, "wait": int}`.
+8. **Units.** Everything inside the env is in ticks (dt = 5 s); minutes only in `metrics.py`.
+
+### Modelling choices
+
+- **End of episode:** customers still waiting at `T_END` count as abandoned (−c_abandon).
+- **Wait time** = arrival → delivery.
+- **Reward normalization:** all rewards divided by `c_abandon` (an abandonment ≈ −1); used for MCTS `c` and DQN.
+- **Queue:** `N_MAX = 6`; balking (queue full) is reported **separately** from abandonment.
+- **Discount:** γ = 0.99 per tick (≈ 100 ticks ≈ 8 min effective horizon, longer than the 2–6 min patience means).
 
 ## Suggested order of work
 

@@ -8,16 +8,13 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 
 ## Mon, Nov 9: interfaces + env building blocks
 
-- [ ] `[S+J]` Agree on the env API (see README) and write it down:
-  - action indices: `0..N_MAX-1` = advance(i), `N_MAX` = pre_shot, `N_MAX+1` = wait
-  - `info` keys: `tau`, `events`
-  - event format: `{type: deliver|abandon|balk|waste, t, order_id, wait}`
-- [ ] `[S+J]` Freeze the **v0 scope**: no dispense noise, no spills, no cleaning (those come after the status update)
-- [ ] `[S+J]` Make the open decisions (see bottom) and record them in the README
-- [ ] `[S]` `utils/config.py`: load YAML and derive ticks/min, `T_END`, hazards per tick, `n_actions`, `obs_dim`
+- [x] `[S+J]` Agree on the env API → README, section "Env API (agreed)"
+- [x] `[S+J]` Freeze the **v0 scope**: no dispense noise, no spills, no cleaning (those come after the status update)
+- [x] `[S+J]` Make the open decisions → README, section "Modelling choices"
+- [ ] `[S]` `utils/config.py`: load YAML and derive ticks/min, `T_END`, geometric patience parameters, `n_actions`, `obs_dim`
 - [ ] `[S]` `utils/seeding.py`: `make_rng`, `seed_everything`, fixed eval seeds (1000–1099)
 - [ ] `[S]` `env/recipes.py`, `env/entities.py` (Order, dispenser state, ShotBuffer)
-- [ ] `[S]` `env/demand.py`: `lam(t)`, drink mix, patience-type sampling
+- [ ] `[S]` `env/demand.py`: `lam(t)`, drink mix, and `generate_episode(seed)` that pre-generates all arrivals (tick, drink, hidden type, patience duration)
 - [ ] `[J]` `policies/base.py`: Policy interface + `make_policy(name, config)`
 - [ ] `[J]` `env/belief.py`: prior per drink, per-tick update, sampling a type
 
@@ -27,13 +24,13 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 
 ## Tue, Nov 10: env complete, tests green
 
-- [ ] `[S]` `cafe_env.py`: state + `reset(seed)`
+- [ ] `[S]` `cafe_env.py`: state + `reset(seed)` (loads the pre-generated arrival stream; separate RNG for action-dependent noise)
 - [ ] `[S]` `valid_actions()` / `valid_mask()` (masking rules in the docstring; a finished cup blocks its dispenser)
 - [ ] `[S]` `apply_macro(a)`: start / move / deliver (+R0), use a buffered shot when available, pre_shot
-- [ ] `[S]` `tick()`: arrival, balk (-c_balk), wait cost α(2w+1), abandonment (-c_a), shot expiry (-c_s), belief update
-- [ ] `[S]` `step()`: apply the macro, tick until the arm is free, discounted R, `info["tau"]`, events
-- [ ] `[S]` episode end at `T_END` (apply the rule decided on Monday)
-- [ ] `[S]` `clone()`, `reseed()`, `resample_hidden_types()`
+- [ ] `[S]` `tick()`: arrival from the stream, balk (-c_balk), wait cost α(2w+1), abandonment when wait > pre-drawn patience (-c_a), shot expiry (-c_s), belief update
+- [ ] `[S]` `step()`: apply the macro, tick until the arm is free AND a non-wait action is valid (auto-skip), discounted R, `info["tau"]`, events; raise on invalid actions
+- [ ] `[S]` episode end at `T_END`: customers still waiting count as abandoned (-c_a)
+- [ ] `[S]` `orders_view()`, `clone()`, `reseed()` (regenerates future arrivals), `resample_hidden_types()`
 - [ ] `[J]` write the 5 tests in `tests/` (each file's docstring says what to check)
 - [ ] `[J]` smoke test: 1000 episodes with random valid actions, no exception
 
@@ -103,10 +100,8 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 
 ---
 
-## Open decisions (decide Monday, record in the README)
+## Decisions (made Nov 9)
 
-- [ ] Episode end: what happens to customers still waiting at `T_END`? (Suggestion: they count as abandoned, -c_a.)
-- [ ] Wait time = arrival → delivery (recommended) or arrival → start?
-- [ ] Reward normalization (e.g. everything / c_abandon) for MCTS `c` and DQN
-- [ ] `N_MAX` (queue slots) and whether balking customers count toward the abandonment rate
-- [ ] γ per tick (0.99 ≈ 100 ticks ≈ 8 min horizon. Is that enough?)
+All recorded in the README ("Env API (agreed)" and "Modelling choices"):
+customers still waiting at `T_END` count as abandoned · wait = arrival → delivery ·
+rewards normalized by `c_abandon` · `N_MAX = 6`, balking reported separately · γ = 0.99 per tick.

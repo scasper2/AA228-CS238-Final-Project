@@ -6,7 +6,9 @@ with new randomness, so no explicit chance nodes are needed.
 
 Per decision:
     for n_iter iterations:
-        sim = env.clone(); sim.reseed(new seed); sim.resample_hidden_types(rng)   # POMDP part
+        sim = env.clone()
+        sim.reseed(new seed)                 # new FUTURE arrivals
+        sim.resample_hidden_types(rng)       # POMDP part: types + residual patience from beliefs
         simulate(sim, h=(), depth)
     return argmax_a Q[((), a)] over env.valid_actions()
 
