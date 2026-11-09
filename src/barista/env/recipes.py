@@ -12,3 +12,27 @@ TODO
 [ ] arm times: MOVE = 1 tick, DELIVER = 1 tick
 [ ] optional small noise on dispense times (e.g. +0/+1 tick)
 """
+DISPENSER = {"COFFEE": 0, "WATER": 1, "MILK": 2, "FOAM": 3}
+
+DRINKS = ["espresso", "americano", "cappucino", "latte"]
+
+RECIPES = {"espresso": ["COFFEE"],
+           "americano": ["COFFEE", "WATER"],
+           "cappucino": ["COFFEE", "FOAM"],
+           "latte": ["COFFEE", "MILK"]}
+
+def dispense_durations(config):
+    dispense = [0] * len(DISPENSER)
+    dispense[DISPENSER["COFFEE"]] = config["cafe"]["dispense_ticks"]["coffee"]
+    dispense[DISPENSER["WATER"]] = config["cafe"]["dispense_ticks"]["water"]
+    dispense[DISPENSER["MILK"]] = config["cafe"]["dispense_ticks"]["milk"]
+    dispense[DISPENSER["FOAM"]] = config["cafe"]["dispense_ticks"]["foam"]
+    return (dispense, config["cafe"]["move_ticks"], config["cafe"]["deliver_ticks"])
+
+def remaining_time_drink(drink: str, k, steps):
+      time = 0
+
+      for i in range(k, len(RECIPES[drink])):
+            time += steps[1] + steps[0][DISPENSER[RECIPES[drink][i]]]
+      time += steps[2]
+      return time
