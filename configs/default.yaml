@@ -1,0 +1,50 @@
+# Default parameters (starting point -- tune the load first!)
+time:
+  dt_seconds: 5
+  episode_minutes: 60
+  gamma: 0.99            # per tick
+
+cafe:
+  n_max_orders: 6        # queue slots; arrivals beyond this balk
+  shot_buffer_max: 2
+  shot_expiry_ticks: 24  # TAU (2 min)
+  dispense_ticks: {coffee: 5, water: 2, milk: 3, foam: 4}
+  move_ticks: 1
+  deliver_ticks: 1
+  dispense_noise: false
+
+demand:
+  base_rate_per_min: 0.8
+  rush_rate_per_min: 2.0
+  rush_window_min: [15, 35]
+  drink_mix: {espresso: 0.25, americano: 0.25, cappuccino: 0.25, latte: 0.25}
+  patience_mean_min: {patient: 6.0, impatient: 2.0}
+  prior_impatient: {espresso: 0.6, americano: 0.4, cappuccino: 0.3, latte: 0.3}
+
+reward:
+  R0: 1.0
+  alpha: 0.0005          # per-tick cost alpha*(2w+1), w in ticks
+  c_abandon: 5.0
+  c_balk: 5.0
+  c_waste: 0.5
+
+mcts:
+  n_iter: 300
+  depth: 25
+  c: 1.0
+  root_sampling: true
+
+dqn:
+  total_steps: 500000
+  batch_size: 64
+  lr: 0.0005
+  buffer_size: 100000
+  target_update: 1000
+  eps_start: 1.0
+  eps_end: 0.05
+  eps_decay_fraction: 0.3
+  hidden: [128, 128]
+
+evaluation:
+  n_seeds: 100
+  seed_offset: 1000
