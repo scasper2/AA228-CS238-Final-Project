@@ -1,3 +1,6 @@
+from typing import NamedTuple
+from barista.env.recipes import DRINKS
+import numpy as np
 """
 Stochastic demand model: who arrives when, what they order, and how patient they are.
 
@@ -48,3 +51,38 @@ Expected numbers with the default config (use them for tests / sanity checks):
 Sanity check to document: the coffee dispenser is the bottleneck (~2.4 orders/min max);
 target utilisation rho ~ 0.8-0.9 during the rush, otherwise all policies look the same.
 """
+
+class Arrival(NamedTuple):
+    tick: int
+    drink: str
+    ptype: str
+    patience: int
+
+def arrival_prob(t, config):
+    d = config["derived"]
+    if d["rush_ticks"][0] <= t < d["rush_ticks"][1]:
+        return d["p_arrival_rush"]
+    else:
+        return d["p_arrival_base"]
+
+def drink_probs(config):
+    return np.array([config["demand"]["drink_mix"][d] for d in DRINKS])
+
+def sample_drink(rng, config):
+    return str(rng.choice(DRINKS, p=drink_probs(config)))
+
+def sample_type(rng, drink, config):
+    return "impatient" if rng.random() < config["demand"]["prior_impatient"][drink] else "patient"
+
+def sample_patience(rng, ptype, config):
+    return int(rng.geometric(config["derived"]["hazard"][ptype]))
+
+def generate_episode(rng, config, t_start=0):
+    arrivals = []
+    for t in range(t_start, config["derived"]["T_END"]):
+        if rng.random() < arrival_prob(t, config):
+            drink = sample_drink(rng, config)
+            ptype = sample_type(rng, drink, config)
+            patience = sample_patience(rng, ptype, config)
+            arrivals.append(Arrival(t, drink, ptype, patience))
+    return arrivals

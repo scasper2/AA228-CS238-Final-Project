@@ -7,7 +7,7 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 **Progress (by effort):** building blocks done (≈ 7 % of the whole project). The Friday plan is ≈ 50 % of the
 project; `cafe_env.py` is the largest single piece. After Friday: DQN, experiments, final report, peer reviews.
 
-**Run tests:** `python -m pytest -q` (with the project's `.venv` active) — currently 72 tests.
+**Run tests:** `python -m pytest -q` (with the project's `.venv` active) — currently ~100 tests.
 
 ---
 
@@ -20,7 +20,7 @@ project; `cafe_env.py` is the largest single piece. After Friday: DQN, experimen
 - [x] `[S]` `utils/seeding.py` + `tests/test_seeding.py`: `make_rng`, `spawn_rngs`, `seed_everything`, eval/train seeds
 - [x] `[S]` `env/recipes.py` + `tests/test_recipes.py`
 - [x] `[S]` `env/entities.py`: Order, DispenserState, ShotBuffer + `tests/test_entities.py` (pop_oldest on empty → IndexError)
-- [ ] `[S]` `env/demand.py` + `tests/test_demand.py`: `arrival_prob`, `sample_*`, `generate_episode(rng, config, t_start)` (see docstring)  ← **next**
+- [x] `[S]` `env/demand.py` + `tests/test_demand.py`: `arrival_prob`, `sample_*`, `generate_episode(rng, config, t_start)`
 - [ ] `[J]` `policies/base.py`: Policy interface + `make_policy(name, config)`
 - [ ] `[J]` `env/belief.py`: prior per drink, per-tick update, sampling a type
 
@@ -30,7 +30,7 @@ project; `cafe_env.py` is the largest single piece. After Friday: DQN, experimen
 
 ## Tue, Nov 10: env complete, tests green
 
-- [ ] `[S]` `cafe_env.py`: state + `reset(seed)` (loads the pre-generated arrival stream; separate RNG for action-dependent noise)
+- [ ] `[S]` **next →** `cafe_env.py`: state + `reset(seed)` (loads the pre-generated arrival stream; separate RNG for action-dependent noise)
 - [ ] `[S]` `valid_actions()` / `valid_mask()` (masking rules in the docstring; a finished cup blocks its dispenser)
 - [ ] `[S]` `apply_macro(a)`: start / move / deliver (+R0), use a buffered shot when available, pre_shot (occupant = "SHOT"); set `ready_at` and `busy_until` together
 - [ ] `[S]` `tick()`: arrival from the stream, balk (-c_balk), wait cost α(2w+1), abandonment when wait > pre-drawn patience (-c_a), shot release into the buffer, shot expiry (-c_s), belief update
