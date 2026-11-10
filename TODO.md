@@ -7,7 +7,7 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 **Progress (by effort):** building blocks done (≈ 7 % of the whole project). The Friday plan is ≈ 50 % of the
 project; `cafe_env.py` is the largest single piece. After Friday: DQN, experiments, final report, peer reviews.
 
-**Run tests:** `python -m pytest -q` (with the project's `.venv` active) — currently 60 tests.
+**Run tests:** `python -m pytest -q` (with the project's `.venv` active) — currently 72 tests.
 
 ---
 
@@ -17,10 +17,10 @@ project; `cafe_env.py` is the largest single piece. After Friday: DQN, experimen
 - [x] `[S+J]` Freeze the **v0 scope**: no dispense noise, no spills, no cleaning (those come after the status update)
 - [x] `[S+J]` Make the open decisions → README, section "Modelling choices"
 - [x] `[S]` `utils/config.py` + `tests/test_config.py`: load YAML, overrides, derived values, validation
-- [ ] `[S]` `utils/seeding.py` + `tests/test_seeding.py`: `make_rng`, `spawn_rngs` (independent streams for CRN), `seed_everything`, eval/train seeds (see docstring)  ← **next**
+- [x] `[S]` `utils/seeding.py` + `tests/test_seeding.py`: `make_rng`, `spawn_rngs`, `seed_everything`, eval/train seeds
 - [x] `[S]` `env/recipes.py` + `tests/test_recipes.py`
 - [x] `[S]` `env/entities.py`: Order, DispenserState, ShotBuffer + `tests/test_entities.py` (pop_oldest on empty → IndexError)
-- [ ] `[S]` `env/demand.py`: `lam(t)`, drink mix, and `generate_episode(seed)` that pre-generates all arrivals (tick, drink, hidden type, patience duration)
+- [ ] `[S]` `env/demand.py` + `tests/test_demand.py`: `arrival_prob`, `sample_*`, `generate_episode(rng, config, t_start)` (see docstring)  ← **next**
 - [ ] `[J]` `policies/base.py`: Policy interface + `make_policy(name, config)`
 - [ ] `[J]` `env/belief.py`: prior per drink, per-tick update, sampling a type
 
