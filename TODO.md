@@ -4,6 +4,11 @@
 Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap freely.
 **DoD** = definition of done. Do not move on until it holds.
 
+**Progress (by effort):** building blocks done (≈ 7 % of the whole project). The Friday plan is ≈ 50 % of the
+project; `cafe_env.py` is the largest single piece. After Friday: DQN, experiments, final report, peer reviews.
+
+**Run tests:** `python -m pytest -q` (with the project's `.venv` active) — currently 60 tests.
+
 ---
 
 ## Mon, Nov 9: interfaces + env building blocks
@@ -11,8 +16,8 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 - [x] `[S+J]` Agree on the env API → README, section "Env API (agreed)"
 - [x] `[S+J]` Freeze the **v0 scope**: no dispense noise, no spills, no cleaning (those come after the status update)
 - [x] `[S+J]` Make the open decisions → README, section "Modelling choices"
-- [ ] `[S]` `utils/config.py` + `tests/test_config.py`: load YAML, overrides, derived values (see docstring), validation  ← **next**
-- [ ] `[S]` `utils/seeding.py`: `make_rng`, `seed_everything`, fixed eval seeds (1000–1099)
+- [x] `[S]` `utils/config.py` + `tests/test_config.py`: load YAML, overrides, derived values, validation
+- [ ] `[S]` `utils/seeding.py` + `tests/test_seeding.py`: `make_rng`, `spawn_rngs` (independent streams for CRN), `seed_everything`, eval/train seeds (see docstring)  ← **next**
 - [x] `[S]` `env/recipes.py` + `tests/test_recipes.py`
 - [x] `[S]` `env/entities.py`: Order, DispenserState, ShotBuffer + `tests/test_entities.py` (pop_oldest on empty → IndexError)
 - [ ] `[S]` `env/demand.py`: `lam(t)`, drink mix, and `generate_episode(seed)` that pre-generates all arrivals (tick, drink, hidden type, patience duration)
