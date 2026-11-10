@@ -13,7 +13,8 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 - [x] `[S+J]` Make the open decisions → README, section "Modelling choices"
 - [ ] `[S]` `utils/config.py`: load YAML and derive ticks/min, `T_END`, geometric patience parameters, `n_actions`, `obs_dim`
 - [ ] `[S]` `utils/seeding.py`: `make_rng`, `seed_everything`, fixed eval seeds (1000–1099)
-- [ ] `[S]` `env/recipes.py`, `env/entities.py` (Order, dispenser state, ShotBuffer)
+- [x] `[S]` `env/recipes.py` + `tests/test_recipes.py`
+- [ ] `[S]` `env/entities.py`: Order (done), DispenserState.free(), ShotBuffer + `tests/test_entities.py`
 - [ ] `[S]` `env/demand.py`: `lam(t)`, drink mix, and `generate_episode(seed)` that pre-generates all arrivals (tick, drink, hidden type, patience duration)
 - [ ] `[J]` `policies/base.py`: Policy interface + `make_policy(name, config)`
 - [ ] `[J]` `env/belief.py`: prior per drink, per-tick update, sampling a type
@@ -26,8 +27,8 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 
 - [ ] `[S]` `cafe_env.py`: state + `reset(seed)` (loads the pre-generated arrival stream; separate RNG for action-dependent noise)
 - [ ] `[S]` `valid_actions()` / `valid_mask()` (masking rules in the docstring; a finished cup blocks its dispenser)
-- [ ] `[S]` `apply_macro(a)`: start / move / deliver (+R0), use a buffered shot when available, pre_shot
-- [ ] `[S]` `tick()`: arrival from the stream, balk (-c_balk), wait cost α(2w+1), abandonment when wait > pre-drawn patience (-c_a), shot expiry (-c_s), belief update
+- [ ] `[S]` `apply_macro(a)`: start / move / deliver (+R0), use a buffered shot when available, pre_shot (occupant = "SHOT"); set `ready_at` and `busy_until` together
+- [ ] `[S]` `tick()`: arrival from the stream, balk (-c_balk), wait cost α(2w+1), abandonment when wait > pre-drawn patience (-c_a), shot release into the buffer, shot expiry (-c_s), belief update
 - [ ] `[S]` `step()`: apply the macro, tick until the arm is free AND a non-wait action is valid (auto-skip), discounted R, `info["tau"]`, events; raise on invalid actions
 - [ ] `[S]` episode end at `T_END`: customers still waiting count as abandoned (-c_a)
 - [ ] `[S]` `orders_view()`, `clone()`, `reseed()` (regenerates future arrivals), `resample_hidden_types()`

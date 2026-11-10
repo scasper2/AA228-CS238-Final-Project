@@ -101,6 +101,14 @@ env.resample_hidden_types(rng) -> redraw hidden type + residual patience of wait
 - **Reward normalization:** all rewards divided by `c_abandon` (an abandonment ≈ −1); used for MCTS `c` and DQN.
 - **Queue:** `N_MAX = 6`; balking (queue full) is reported **separately** from abandonment.
 - **Discount:** γ = 0.99 per tick (≈ 100 ticks ≈ 8 min effective horizon, longer than the 2–6 min patience means).
+- **Order progress:** `location` is `None` (queue) or the dispenser the cup stands in; `step` = index of the
+  current recipe step; `ready_at` = absolute tick when the **current** dispenser finishes (reset on every move).
+  A finished cup stays in its dispenser (blocking it) until the arm moves or delivers it.
+- **Dispensers:** free ⇔ `occupant is None` (independent of time). `occupant` is an order id or `"SHOT"`.
+  When a cup is placed, `order.ready_at` and `dispenser.busy_until` are set together to `t + MOVE + dispense`.
+- **Pre-pulled shots:** `pre_shot` occupies COFFEE with `"SHOT"`; once done, the env moves the shot into the
+  buffer automatically (no arm action) and its expiry clock starts. A buffered shot replaces the coffee step;
+  an espresso with a buffered shot is delivered directly (MOVE + DELIVER).
 
 ## Suggested order of work
 
