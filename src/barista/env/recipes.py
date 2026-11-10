@@ -14,11 +14,11 @@ TODO
 """
 DISPENSER = {"COFFEE": 0, "WATER": 1, "MILK": 2, "FOAM": 3}
 
-DRINKS = ["espresso", "americano", "cappucino", "latte"]
+DRINKS = ["espresso", "americano", "cappuccino", "latte"]
 
 RECIPES = {"espresso": ["COFFEE"],
            "americano": ["COFFEE", "WATER"],
-           "cappucino": ["COFFEE", "FOAM"],
+           "cappuccino": ["COFFEE", "FOAM"],
            "latte": ["COFFEE", "MILK"]}
 
 def dispense_durations(config):
