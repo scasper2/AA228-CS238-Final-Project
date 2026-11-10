@@ -1,3 +1,5 @@
+import random
+import numpy as np
 """
 Seeding helpers: reproducibility and common random numbers (CRN).
 
@@ -32,3 +34,28 @@ Tests (tests/test_seeding.py):
     - eval_seeds(default config) == list(range(1000, 1100)); no overlap with train seeds
     - seed_everything: random / np.random / torch give the same numbers after re-seeding
 """
+
+def make_rng(seed):
+    return np.random.default_rng(seed)
+
+def spawn_rngs(seed, n):
+    children = np.random.SeedSequence(seed).spawn(n)
+    return [np.random.default_rng(k) for k in children]
+
+def seed_everything(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    try: import torch; torch.manual_seed(seed)
+    except ImportError: pass
+
+def eval_seeds(config):
+    start = config["evaluation"]["seed_offset"]
+    n = config["evaluation"]["n_seeds"]
+    return list(range(start, start + n))
+
+def train_seed(i):
+    return 1000000 + i
+
+def new_seed(rng):
+    return int(rng.integers(2**32))
+    
