@@ -11,10 +11,10 @@ Suggested split: S = env + evaluation + DQN, J = tests + baselines + MCTS. Swap 
 - [x] `[S+J]` Agree on the env API → README, section "Env API (agreed)"
 - [x] `[S+J]` Freeze the **v0 scope**: no dispense noise, no spills, no cleaning (those come after the status update)
 - [x] `[S+J]` Make the open decisions → README, section "Modelling choices"
-- [ ] `[S]` `utils/config.py`: load YAML and derive ticks/min, `T_END`, geometric patience parameters, `n_actions`, `obs_dim`
+- [ ] `[S]` `utils/config.py` + `tests/test_config.py`: load YAML, overrides, derived values (see docstring), validation  ← **next**
 - [ ] `[S]` `utils/seeding.py`: `make_rng`, `seed_everything`, fixed eval seeds (1000–1099)
 - [x] `[S]` `env/recipes.py` + `tests/test_recipes.py`
-- [ ] `[S]` `env/entities.py`: Order (done), DispenserState.free(), ShotBuffer + `tests/test_entities.py`
+- [x] `[S]` `env/entities.py`: Order, DispenserState, ShotBuffer + `tests/test_entities.py` (pop_oldest on empty → IndexError)
 - [ ] `[S]` `env/demand.py`: `lam(t)`, drink mix, and `generate_episode(seed)` that pre-generates all arrivals (tick, drink, hidden type, patience duration)
 - [ ] `[J]` `policies/base.py`: Policy interface + `make_policy(name, config)`
 - [ ] `[J]` `env/belief.py`: prior per drink, per-tick update, sampling a type
