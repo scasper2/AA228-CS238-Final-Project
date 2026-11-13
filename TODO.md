@@ -96,6 +96,8 @@ project; `cafe_env.py` is the largest single piece. After Friday: DQN, experimen
 
 ## After the status update (until the final report)
 
+- [x] Interactive demo `game/` (`python scripts/play.py`): play against the policies; fair mode gives a human baseline in `results/human/`
+
 - [ ] DQN tuning + full evaluation (100 seeds)
 - [ ] Load sweep across ρ (`scripts/sweep_load.py`)
 - [ ] Ablation: with vs. without `pre_shot` (value of anticipation)

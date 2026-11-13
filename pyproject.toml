@@ -14,4 +14,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]   # tests find barista even if the editable install is not picked up
+pythonpath = ["src", "."]   # tests find barista (src/) and the game (game/) without installing anything

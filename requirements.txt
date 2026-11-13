@@ -15,5 +15,8 @@ matplotlib>=3.8
 pytest>=8.0
 ipykernel>=6.29
 
+# interactive demo (game/, scripts/play.py)
+pygame-ce>=2.5
+
 # the project itself (src/barista), editable
 -e .

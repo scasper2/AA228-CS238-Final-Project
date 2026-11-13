@@ -74,12 +74,26 @@ src/barista/
     metrics.py                 wait (mean, p95), balking, throughput, waste
     plots.py                   figures for status update / report
   utils/                       config loading, seeding
-scripts/                       entry points (baselines, MCTS, DQN training, sweeps)
+scripts/                       entry points (baselines, MCTS, DQN training, sweeps, play.py)
+game/                          interactive demo: play the café against the policies (see game/README.md)
 tests/                         sanity tests (each file describes what to check)
 notebooks/                     exploration
 results/                       experiment outputs (git-ignored)
 reports/                       proposal, status update, final report (LaTeX)
 ```
+
+## Play against the policies
+
+```bash
+pip install pygame-ce
+python scripts/play.py              # or: --watch gcmu to watch a policy play
+```
+
+`game/` is a small pixel-art game on top of `CafeEnv`: you carry the cups yourself and compete
+with the policies on the same customers. In fair mode the clock waits at every decision point, so
+the human plays the same semi-MDP with the same reward (checked in `tests/test_game.py`); results
+go to `results/human/`. The GUI was generated with AI assistance (approved by the course staff)
+and does not touch the simulator, the policies or the evaluation. Details: [game/README.md](game/README.md).
 
 ## Env API
 
