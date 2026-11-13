@@ -185,6 +185,70 @@ no `resample_hidden_types`, no end-of-day abandonment; episode drains the queue 
    MOVE + 5 = 6 ticks per cup, so the rush saturates near p ≈ 1/6 per tick (2/min). Tune with the baselines.
 4. Does the proposal / TA feedback require the POMDP part? If so, explain the change in the status update.
 
+## Proposed model changes (for J to review)
+
+**Why.** With the current model the baselines cannot be told apart and one trick dominates
+(100 evaluation seeds, rush 2.0/min; score = 100 x undiscounted reward, as in `game/`):
+
+| Policy | Score | vs. FIFO |
+|---|---|---|
+| FIFO | 2342 | – |
+| GcMu | 2312 | −30 ± 41 |
+| pull a shot whenever someone waits (coffee machine first) | 4202 | +1860 ± 218 |
+| … and always keep 2 shots on the shelf | 4954 | +2612 ± 281 |
+| knows the arrivals of the next 14 ticks (upper bound for anticipation) | 5504 | +3162 ± 273 |
+
+- **Sequencing is not a lever.** Every drink needs the same time at the only bottleneck (coffee), so
+  oldest-first is close to optimal. A FIFO that restarts the coffee machine first gains +8 ± 8, and
+  drink-specific coffee times do not separate FIFO and GcMu either (+84 ± 111).
+- **Shots add capacity for free.** A finished cup blocks the coffee machine until the arm moves it
+  (7 ticks per coffee, 1.70 drinks/min when saturated); a finished shot leaves by itself (6 ticks,
+  1.98 drinks/min). With a rush of 2.0/min this decides between overload and just enough, so "always go
+  through shots" beats every dispatch rule. FIFO and GcMu never pull shots, so MCTS / DQN would win by
+  finding this one trick, not by anticipating demand.
+
+All numbers in this section come from throw-away heuristics run outside the repo (S, Nov 13). They
+should be reproduced with our own baselines once those exist.
+
+**Proposed changes**
+
+1. **No free capacity from shots** (`cafe_env.py`, `_apply`, one line). A finished shot needs one more
+   tick to reach the shelf: `coffee.busy_until = t + MOVE + dispense[COFFEE] + MOVE`. Cups and shots then
+   have the same 7-tick machine cycle, and a shot only helps if it was pulled *before* the customer came.
+   Effect vs. FIFO on the same seeds: shots whenever someone waits −322 ± 45; shots only while the arm
+   is idle +655 (always keep 2), +775 (keep 2 around the rush), +1145 (14-tick foresight).
+2. **Sharper bet** (`configs/default.yaml`): `shot_expiry_ticks: 12` (1 min) and `c_waste: 1.0`.
+   Together with 1: always keep 2 → −928, keep 2 around the rush → +621, 14-tick foresight → +1117.
+   The right decision now depends on the demand, and blind rules lose. The values are a starting point.
+3. **Uncertain rush** (not tested yet). The rush start is random per episode and hidden from the
+   policies. This brings back partial observability with a single hidden variable.
+   - config: new optional key `demand.rush_start_range_min: [10, 30]`; the length stays
+     `rush_window_min[1] - rush_window_min[0]`. Without the key the window is fixed as today.
+   - `demand.py`: `sample_rush(rng, config) -> (r0, r1)` in ticks, drawn first from the exogenous
+     stream; `arrival_prob(t, rush, config)`; `generate_episode(rng, config, t_start=0, rush=None)`
+     draws the window when `rush is None`. Common random numbers still hold (the window belongs to the seed).
+   - `cafe_env.py`: `reset` keeps the true window private (`self._rush`), like the future arrivals;
+     `reseed(seed, rush)` regenerates the future for a given window hypothesis.
+   - belief (small new module): exact Bayes filter over the possible start ticks from the observed
+     arrival / no arrival in every tick. It gives `P(rush now)` and lets MCTS sample a start per
+     simulation (root sampling). Passing the true window instead is the fully informed ablation.
+   - `observation.py` (DQN): no `lam(t)`; use `P(rush now)` or arrival counts of the last 1 / 3 / 5 min.
+   - baselines: time-triggered rules are no longer possible; use "keep k shots while `P(rush now) > p`"
+     or "while more than n arrivals in the last minute".
+   - `game/`: hide the rush marker in the day bar and the "RUSH HOUR!" label (they show the true window).
+   - tests: `test_demand` (window tests; the expected 72 customers stay if the rush fits into the shift),
+     `test_config` (new key and its validation).
+
+**Not proposed:** more noise without a decision behind it (random dispense times, spills) and
+drink-specific coffee times (tested, see above).
+
+**Evaluation note.** `return` is discounted from t = 0 with γ = 0.99 per tick, so the weight of a reward
+halves every 69 ticks (5.8 min) and the rush (ticks 180–420) enters with weights between 0.16 and 0.015.
+Report the undiscounted metrics and the undiscounted score; keep γ for planning and learning.
+
+**To decide (S + J):** which of 1–3 to adopt, the exact values in 2 (tune with the baselines), and
+whether 3 replaces the removed patience POMDP in the report.
+
 ## Suggested order of work
 
 1. remaining env tests (single order timing, masking, clone/seeding, smoke test)

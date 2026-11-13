@@ -94,6 +94,27 @@ project; `cafe_env.py` is the largest single piece. After Friday: DQN, experimen
 
 ---
 
+## Model changes (proposed Nov 13, decide with J)
+
+Reason and numbers: README, section "Proposed model changes". In short: FIFO and GcMu cannot be told
+apart, and pulling shots whenever someone waits beats both by about 1900 points because shots add
+machine capacity for free.
+
+- [ ] `[S+J]` Decide which of the three changes to adopt
+- [ ] 1. `cafe_env.py`: a finished shot needs one more tick to reach the shelf (one line in `_apply`) + a test
+      that cups and shots give the same saturated throughput
+- [ ] 2. `configs/default.yaml`: `shot_expiry_ticks: 12`, `c_waste: 1.0` (starting point, tune with the baselines)
+- [ ] 3. Uncertain rush: `rush_start_range_min` in the config, `sample_rush` in `demand.py`, hidden window +
+      `reseed(seed, rush)` in `cafe_env.py`, Bayes filter over the start tick, observation without `lam(t)`, tests
+- [ ] Baselines for the changed model in `heuristics.py`: `AlwaysK(k)` (keep k shots while the arm is idle),
+      `RushK(k)` (only around the rush; needs a known window, so only without 3), an adaptive rule for 3;
+      also "shots whenever someone waits" as the reference for the current model
+- [ ] Rerun `scripts/run_baselines.py` and replace the numbers in the README section with our own
+- [ ] Evaluation: add the undiscounted score to `metrics.py`; the discounted `return` mostly reflects the
+      first minutes of the shift (γ = 0.99 per tick)
+
+---
+
 ## After the status update (until the final report)
 
 - [x] Interactive demo `game/` (`python scripts/play.py`): play against the policies; fair mode gives a human baseline in `results/human/`
