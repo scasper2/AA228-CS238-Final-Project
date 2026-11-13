@@ -1,6 +1,3 @@
-from typing import NamedTuple
-from barista.env.recipes import DRINKS
-import numpy as np
 """
 Stochastic demand model: who arrives when, what they order, and how patient they are.
 
@@ -51,6 +48,10 @@ Expected numbers with the default config (use them for tests / sanity checks):
 Sanity check to document: the coffee dispenser is the bottleneck (~2.4 orders/min max);
 target utilisation rho ~ 0.8-0.9 during the rush, otherwise all policies look the same.
 """
+from typing import NamedTuple
+from barista.env.recipes import DRINKS
+import numpy as np
+
 
 class Arrival(NamedTuple):
     tick: int

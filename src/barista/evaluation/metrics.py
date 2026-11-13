@@ -1,10 +1,35 @@
 """
 Metrics computed from episode events.
 
-TODO
-[ ] mean wait time and 95th-percentile wait time (delivered orders)
-[ ] abandonment rate (+ balk rate), throughput (drinks per hour)
-[ ] waste (expired pre-pulled shots), episode return
-[ ] summary table: mean +- 1.96*std/sqrt(n) across seeds
-[ ] paired differences vs. a reference policy (CRN makes these tight)
 """
+import numpy as np
+import pandas as pd
+
+
+def episode_metrics(events, G, config):
+    """Dict of metrics for one episode (wait times converted to minutes)."""
+    
+    tpm   = config["derived"]["ticks_per_min"]          
+    alpha = config["reward"]["alpha"]
+
+    waits   = [e["wait"] for e in events if e["type"] == "deliver"]  
+    n_balk  = sum(1 for e in events if e["type"] == "balk")
+    n_waste = sum(1 for e in events if e["type"] == "waste")
+    return {"delivered": len(waits), 
+            "mean_wait_min": np.mean(waits) / tpm if waits else float("nan"), 
+            "p95_wait_min": np.percentile(waits, 95) / tpm if waits else float("nan"), 
+            "wait_cost": alpha * sum(w**2 for w in waits), 
+            "balk_rate": n_balk / (len(waits) + n_balk) if len(waits) + n_balk > 0 else 0.0, 
+            "waste": n_waste, 
+            "return": G
+            }
+
+def summary(df):
+    """Mean and 95% CI half-width (1.96 * std / sqrt(n)) per policy and metric."""
+    ...
+    metric_cols = [c for c in df.columns if c not in ("policy", "seed")]
+    g = df.groupby("policy")[metric_cols]
+    mean = g.mean()
+    ci = 1.96 * g.std() / np.sqrt(g.count())
+    table = mean.round(3).astype(str) + "±" + ci.round(3).astype(str)
+    return table
