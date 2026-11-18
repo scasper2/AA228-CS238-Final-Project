@@ -7,9 +7,73 @@ Fixed-length float vector; slots sorted by arrival:
   global:           dispenser remaining time max(0, busy_until - t) [4] / max, occupied flag [4],
                     len(buffer)/B_MAX,
                     oldest_shot_age/TAU, t/T_END, lam(t)/lam_max
-
-TODO
-[ ] encode(env) -> np.ndarray (float32), fixed dimension obs_dim(config)
-[ ] mask(env)   -> np.ndarray (bool), same order as the action space in cafe_env.py
-[ ] never leak the hidden patience type into the observation (only the belief!)
 """
+
+import numpy as np
+
+from barista.env.recipes import DISPENSER, DRINKS, RECIPES
+from barista.env.demand import arrival_prob
+
+SLOT_FEATURES = 5 + len(DRINKS)
+
+
+def obs_dim(config):
+    """Length of the observation vector."""
+    return (
+        config["cafe"]["n_max_orders"] * SLOT_FEATURES
+        + 2 * len(DISPENSER)
+        + config["cafe"]["shot_buffer_max"]
+        + 3
+    )
+
+
+def encode(env):
+    """Observation of the current state as a float32 vector of length obs_dim(env.config)."""
+    v = []
+    t = env.t
+    tpm = env.config["derived"]["ticks_per_min"]
+    scale = max(env.dispense) + 2 * env.MOVE
+    for i in range(env.N_MAX):
+        if i >= len(env.orders):
+            v.extend([0.0] * SLOT_FEATURES)
+            continue
+        o = env.orders[i]
+        recipe = RECIPES[o.drink]
+        v.append(1.0)
+        for d in DRINKS:
+            v.append(1.0 if d == o.drink else 0.0)
+        v.append(1.0 if o.in_dispenser() else 0.0)
+        v.append(o.step / len(recipe))
+        if o.in_dispenser():
+            v.append(max(0, o.ready_at - t) / scale)
+        else:
+            v.append(0.0)
+        v.append(min(o.wait(t) / (6 * tpm), 1.5))
+
+    for d in env.dispensers:
+        if d.occupant is None:
+            v.extend([0.0, 0.0])
+        else:
+            v.append(1.0)
+            v.append(max(0, d.busy_until - t) / scale)
+
+    shots = list(env.buffer.created)
+    for j in range(env.B_MAX):
+        if j < len(shots):
+            v.append(max(0.0, 1 - (t - shots[j]) / env.TAU))
+        else:
+            v.append(0.0)
+
+    coffee = env.dispensers[DISPENSER["COFFEE"]]
+    v.append(1.0 if coffee.occupant == "SHOT" else 0.0)
+    v.append(min(t / env.T_END, 1.5))
+    if t < env.T_END:
+        v.append(arrival_prob(t, env.config) / env.config["derived"]["p_arrival_rush"])
+    else:
+        v.append(0.0)
+    return np.array(v, dtype=np.float32)
+
+
+def mask(env):
+    """Boolean mask of valid actions, same order as the action space."""
+    return env.valid_mask()
