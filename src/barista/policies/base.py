@@ -26,11 +26,12 @@ class Policy:
 POLICIES = {
     "random": ("barista.policies.heuristics", "RandomPolicy"),
     "fifo": ("barista.policies.heuristics", "FIFO"),
-    "sjf": ("barista.policies.heuristics", "SJF"),
     "gcmu": ("barista.policies.heuristics", "GcMu"),
-    "anticipatory": ("barista.policies.heuristics", "Anticipatory"),
     "mcts": ("barista.policies.mcts", "MCTSPolicy"),
     "dqn": ("barista.policies.dqn.agent", "DQNPolicy"),
+    "shotqueue": ("barista.policies.heuristics", "ShotQueue"),
+    "alwaysk": ("barista.policies.heuristics", "AlwaysK"),
+    "rushk": ("barista.policies.heuristics", "RushK"),
 }
 
 

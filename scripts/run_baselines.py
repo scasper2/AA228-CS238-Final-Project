@@ -26,7 +26,7 @@ def main():
     overrides = {"demand.rush_rate_per_min": args.rush} if args.rush else None
     config    = load_config(args.config, overrides)
     seeds     = eval_seeds(config)[: args.n_seeds] 
-    df        = evaluate(["random", "fifo", "gcmu"], seeds, config)
+    df        = evaluate(["random", "fifo", "gcmu", "shotqueue", "alwaysk", "rushk"], seeds, config)
     pfad      = save_results(df, "baselines")
     print(summary(df));  print("saved:", pfad)
 

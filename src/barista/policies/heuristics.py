@@ -7,6 +7,7 @@ GcMu is also the default rollout policy for MCTS, so keep it fast.
 
 from barista.policies.base import Policy
 from barista.utils.seeding import make_rng
+from barista.env.recipes import DISPENSER 
 
 
 def advance_actions(env):
@@ -42,3 +43,50 @@ class GcMu(Policy):
        if not A: return env.WAIT
        view = env.orders_view()
        return max(A, key=lambda a: (view[a]["wait"] / view[a]["remaining"], -a))
+
+def waiting_count(env):
+    """Orders without a cup: not in a dispenser and not being delivered."""
+    return sum(not o.in_dispenser() for o in env.orders)
+
+
+def shots_in_pipeline(env):
+    """Shots on the shelf plus the one being pulled right now."""
+    return len(env.buffer) + (1 if env.dispensers[DISPENSER["COFFEE"]].occupant == "SHOT" else 0)
+
+
+class ShotQueue(Policy):
+    name = "shotqueue"
+
+    def act(self, env):
+        A = env.valid_actions()
+        if env.PRE_SHOT in A and waiting_count(env) > shots_in_pipeline(env):
+            return env.PRE_SHOT
+        else:
+            A = advance_actions(env)
+            return  min(A) if A else env.WAIT
+
+
+class AlwaysK(Policy):
+    name = "alwaysk"
+    k = 2
+
+    def allowed(self, env):
+        return True
+
+    def act(self, env):
+        A = advance_actions(env)
+        if A:
+            return min(A)
+        elif env.PRE_SHOT in env.valid_actions() and shots_in_pipeline(env) < self.k and self.allowed(env):
+            return env.PRE_SHOT
+        else:
+            return env.WAIT
+
+
+class RushK(AlwaysK):
+    name = "rushk"
+    lead_ticks = 24          
+
+    def allowed(self, env):
+        r0, r1 = env.config["derived"]["rush_ticks"]
+        return r0 - self.lead_ticks <= env.t < r1
