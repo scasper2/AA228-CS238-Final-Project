@@ -7,7 +7,7 @@ time:
 cafe:
   n_max_orders: 6        # queue slots; arrivals beyond this balk
   shot_buffer_max: 2
-  shot_expiry_ticks: 24  # TAU (2 min)
+  shot_expiry_ticks: 12  # TAU (1 min)
   dispense_ticks: {coffee: 5, water: 2, milk: 3, foam: 4}
   move_ticks: 1
   deliver_ticks: 1
@@ -26,7 +26,7 @@ reward:
   alpha: 0.0005          # per-tick cost alpha*(2w+1), w in ticks
   c_abandon: 5.0
   c_balk: 5.0
-  c_waste: 0.5
+  c_waste: 1.0
 
 mcts:
   n_iter: 300
