@@ -6,7 +6,7 @@ Simon Casper, Joshua Holmberg
 A single robot arm serves a random stream of coffee orders using four dispensers (coffee, water,
 milk, foam). The arm picks macro actions (start / advance / deliver order *i*, pre-pull an espresso
 shot, wait) to minimize a convex (quadratic) wait cost under random, time-varying demand.
-We compare heuristic baselines (FIFO, SJF, generalized cμ rule) with **MCTS** and **DQN**.
+We compare heuristic baselines (FIFO, generalized cμ rule, rules that pre-pull shots) with **MCTS** and **DQN**.
 
 > **Model simplified (J, pending S review):** hidden patience types, belief tracking and
 > abandonment are removed; every customer is eventually served and long waits are penalized by
@@ -47,9 +47,13 @@ In VS Code / Jupyter, select the `.venv` interpreter or the kernel "Python (bari
 | `env/cafe_env.py` | J | **done (simplified model)**, checked: single-order timing, telescoping reward, 300 random-policy episodes, clone/reseed |
 | `policies/base.py` | J | done (`Policy`, `make_policy`) |
 | `tests/test_reward_telescoping.py` | J | done |
-| `env/observation.py` | — | stub (`CafeEnv._obs()` returns `None` until this exists; only DQN needs it) |
-| `policies/heuristics.py`, `policies/mcts.py` | J | next |
-| `policies/dqn/`, `evaluation/`, `scripts/` | — | stubs |
+| `policies/heuristics.py` | S | done + tests: Random, FIFO, GcMu, ShotQueue, AlwaysK, RushK |
+| `evaluation/runner.py`, `evaluation/metrics.py`, `scripts/run_baselines.py` | S | done (metrics include the undiscounted `score`) |
+| model changes 1 + 2 (see [Model changes](#model-changes-adopted-nov-18)) | S + J | done, `tests/test_shot_capacity.py` |
+| `game/`, `scripts/play.py` | S | done + tests (AI-generated, see `game/README.md`) |
+| `env/observation.py` | S | next (`CafeEnv._obs()` returns `None` until this exists; only DQN needs it) |
+| `policies/mcts.py` | J | next |
+| `policies/dqn/`, `evaluation/plots.py`, other scripts | — | stubs |
 | remaining env tests (single order, masking, clone/seeding, smoke) | J | next (env now exists) |
 | `env/belief.py`, `tests/test_belief.py` | — | **to delete** if the simplification is accepted |
 
@@ -66,12 +70,12 @@ src/barista/
     observation.py             observation vector + action mask for DQN
   policies/
     base.py                    common Policy interface + make_policy(name, config)
-    heuristics.py              Random, FIFO, SJF, GcMu, Anticipatory
+    heuristics.py              Random, FIFO, GcMu, ShotQueue, AlwaysK, RushK
     mcts.py                    open-loop UCT (reseeds future arrivals in each simulation)
     dqn/                       network, replay buffer, semi-MDP Double DQN agent
   evaluation/
     runner.py                  common-random-number evaluation loop
-    metrics.py                 wait (mean, p95), balking, throughput, waste
+    metrics.py                 wait (mean, p95), balking, waste, discounted return, undiscounted score
     plots.py                   figures for status update / report
   utils/                       config loading, seeding
 scripts/                       entry points (baselines, MCTS, DQN training, sweeps, play.py)
@@ -113,8 +117,9 @@ env.reseed(seed)           -> redraw every arrival AFTER the current tick (MCTS 
 (`wait` and `remaining` in ticks; `next` is the next dispenser name or `"deliver"`).
 
 Policies (`policies/base.py`): `name`, `reset()` at the start of every episode, `act(env) -> int`.
-`make_policy(name, config)` looks the class up in `POLICIES` (`RandomPolicy`, `FIFO`, `SJF`, `GcMu`,
-`Anticipatory`, `MCTSPolicy`, `DQNPolicy`) and imports it lazily to avoid circular imports.
+`make_policy(name, config)` looks the class up in `POLICIES` (`random`, `fifo`, `gcmu`, `shotqueue`,
+`alwaysk`, `rushk`; `mcts` and `dqn` are registered but not implemented yet) and imports it lazily to
+avoid circular imports.
 
 ### Decisions
 
@@ -152,9 +157,12 @@ Policies (`policies/base.py`): `name`, `reset()` at the start of every episode, 
   `step` = index of the current recipe step; `ready_at` = tick when the current dispenser finishes.
   A finished cup stays in its dispenser (blocking it) until the arm moves or delivers it.
 - **Dispensers:** free ⇔ `occupant is None`. `occupant` is an order id or `"SHOT"`.
-- **Pre-pulled shots:** `pre_shot` occupies COFFEE with `"SHOT"` (arm busy MOVE); once done, the shot moves into
-  the buffer automatically and its expiry clock starts. A buffered shot replaces the coffee step (the next
-  dispenser must be free); an espresso with a buffered shot is delivered directly (MOVE + DELIVER).
+- **Pre-pulled shots:** `pre_shot` occupies COFFEE with `"SHOT"` (arm busy MOVE) for
+  `MOVE + dispense[COFFEE] + MOVE` ticks: the last tick moves the finished shot to the shelf, so shots and
+  cups have the same machine cycle. Then the shot is in the buffer and its expiry clock starts
+  (`shot_expiry_ticks = 12`, i.e. 1 min; an expired shot costs `c_waste = 1.0`). A buffered shot replaces
+  the coffee step (the next dispenser must be free); an espresso with a buffered shot is delivered
+  directly (MOVE + DELIVER).
 
 ## Proposed simplifications (for S to review)
 
@@ -185,74 +193,78 @@ no `resample_hidden_types`, no end-of-day abandonment; episode drains the queue 
    MOVE + 5 = 6 ticks per cup, so the rush saturates near p ≈ 1/6 per tick (2/min). Tune with the baselines.
 4. Does the proposal / TA feedback require the POMDP part? If so, explain the change in the status update.
 
-## Proposed model changes (for J to review)
+## Model changes (adopted Nov 18)
 
-**Why.** With the current model the baselines cannot be told apart and one trick dominates
-(100 evaluation seeds, rush 2.0/min; score = 100 x undiscounted reward, as in `game/`):
+**Why.** In the first model the baselines could not be told apart and one trick dominated
+(100 evaluation seeds, rush 2.0/min; score = 100 x undiscounted reward). These numbers are from
+throw-away heuristics run outside the repo on the old model (S, Nov 13):
 
-| Policy | Score | vs. FIFO |
+| Policy (old model) | Score | vs. FIFO |
 |---|---|---|
 | FIFO | 2342 | – |
 | GcMu | 2312 | −30 ± 41 |
 | pull a shot whenever someone waits (coffee machine first) | 4202 | +1860 ± 218 |
 | … and always keep 2 shots on the shelf | 4954 | +2612 ± 281 |
-| knows the arrivals of the next 14 ticks (upper bound for anticipation) | 5504 | +3162 ± 273 |
 
 - **Sequencing is not a lever.** Every drink needs the same time at the only bottleneck (coffee), so
-  oldest-first is close to optimal. A FIFO that restarts the coffee machine first gains +8 ± 8, and
-  drink-specific coffee times do not separate FIFO and GcMu either (+84 ± 111).
-- **Shots add capacity for free.** A finished cup blocks the coffee machine until the arm moves it
-  (7 ticks per coffee, 1.70 drinks/min when saturated); a finished shot leaves by itself (6 ticks,
-  1.98 drinks/min). With a rush of 2.0/min this decides between overload and just enough, so "always go
-  through shots" beats every dispatch rule. FIFO and GcMu never pull shots, so MCTS / DQN would win by
-  finding this one trick, not by anticipating demand.
+  oldest-first is close to optimal. Drink-specific coffee times did not separate FIFO and GcMu either.
+- **Shots added capacity for free.** A finished cup blocks the coffee machine until the arm moves it
+  (7 ticks per coffee, 1.70 drinks/min when saturated); a finished shot left by itself (6 ticks,
+  1.98 drinks/min). FIFO and GcMu never pull shots, so MCTS / DQN would have won by finding this one
+  trick, not by anticipating demand.
 
-All numbers in this section come from throw-away heuristics run outside the repo (S, Nov 13). They
-should be reproduced with our own baselines once those exist.
+**Adopted**
 
-**Proposed changes**
-
-1. **No free capacity from shots** (`cafe_env.py`, `_apply`, one line). A finished shot needs one more
-   tick to reach the shelf: `coffee.busy_until = t + MOVE + dispense[COFFEE] + MOVE`. Cups and shots then
-   have the same 7-tick machine cycle, and a shot only helps if it was pulled *before* the customer came.
-   Effect vs. FIFO on the same seeds: shots whenever someone waits −322 ± 45; shots only while the arm
-   is idle +655 (always keep 2), +775 (keep 2 around the rush), +1145 (14-tick foresight).
+1. **No free capacity from shots** (`cafe_env.py`, `_apply`): a finished shot needs one more tick to
+   reach the shelf. Cups and shots have the same 7-tick machine cycle, and a shot only helps if it was
+   pulled *before* the customer came. `tests/test_shot_capacity.py` checks the saturated throughput.
 2. **Sharper bet** (`configs/default.yaml`): `shot_expiry_ticks: 12` (1 min) and `c_waste: 1.0`.
-   Together with 1: always keep 2 → −928, keep 2 around the rush → +621, 14-tick foresight → +1117.
-   The right decision now depends on the demand, and blind rules lose. The values are a starting point.
-3. **Uncertain rush** (not tested yet). The rush start is random per episode and hidden from the
-   policies. This brings back partial observability with a single hidden variable.
-   - config: new optional key `demand.rush_start_range_min: [10, 30]`; the length stays
-     `rush_window_min[1] - rush_window_min[0]`. Without the key the window is fixed as today.
-   - `demand.py`: `sample_rush(rng, config) -> (r0, r1)` in ticks, drawn first from the exogenous
-     stream; `arrival_prob(t, rush, config)`; `generate_episode(rng, config, t_start=0, rush=None)`
-     draws the window when `rush is None`. Common random numbers still hold (the window belongs to the seed).
-   - `cafe_env.py`: `reset` keeps the true window private (`self._rush`), like the future arrivals;
-     `reseed(seed, rush)` regenerates the future for a given window hypothesis.
-   - belief (small new module): exact Bayes filter over the possible start ticks from the observed
-     arrival / no arrival in every tick. It gives `P(rush now)` and lets MCTS sample a start per
-     simulation (root sampling). Passing the true window instead is the fully informed ablation.
-   - `observation.py` (DQN): no `lam(t)`; use `P(rush now)` or arrival counts of the last 1 / 3 / 5 min.
-   - baselines: time-triggered rules are no longer possible; use "keep k shots while `P(rush now) > p`"
-     or "while more than n arrivals in the last minute".
-   - `game/`: hide the rush marker in the day bar and the "RUSH HOUR!" label (they show the true window).
-   - tests: `test_demand` (window tests; the expected 72 customers stay if the rush fits into the shift),
-     `test_config` (new key and its validation).
 
-**Not proposed:** more noise without a decision behind it (random dispense times, spills) and
-drink-specific coffee times (tested, see above).
+**Baselines in the changed model** (our code, `scripts/run_baselines.py`, 100 seeds, mean ± 95% CI;
+differences are paired on the same customer streams):
+
+| Policy | Score (rush 2.0) | vs. FIFO | Mean wait (min) | Lost (%) | Wasted shots | vs. FIFO at rush 1.6 |
+|---|---|---|---|---|---|---|
+| FIFO | 2342 ± 440 | – | 1.72 | 6.5 | 0 | – |
+| GcMu | 2312 ± 436 | −30 ± 41 | 1.72 | 6.5 | 0 | −5 ± 17 |
+| ShotQueue (shot whenever someone waits) | 2021 ± 442 | −322 ± 45 | 1.82 | 7.0 | 0 | −280 ± 40 |
+| AlwaysK (keep 2 shots whenever idle) | 1414 ± 435 | −928 ± 132 | 1.30 | 5.2 | 19.4 | −1365 ± 129 |
+| RushK (keep 2 shots from 2 min before the rush to its end) | 2963 ± 431 | +621 ± 88 | 1.55 | 5.4 | 0.9 | +331 ± 97 |
+| Random | −3605 ± 631 | −5947 ± 294 | 2.02 | 12.4 | 14.7 | −4206 ± 359 |
+
+Shots while customers queue no longer help, blind stocking hurts, and only stocking at the right time
+pays. **RushK is the baseline MCTS and DQN have to beat.** It uses the known rush window.
+
+**Deferred: uncertain rush** (decide once MCTS runs; not tested). The rush start would be random per
+episode and hidden from the policies, which brings back partial observability with one hidden variable
+and makes a hard-coded rule like RushK impossible.
+- config: new optional key `demand.rush_start_range_min: [10, 30]`; the length stays
+  `rush_window_min[1] - rush_window_min[0]`. Without the key the window is fixed as today.
+- `demand.py`: `sample_rush(rng, config) -> (r0, r1)` in ticks, drawn first from the exogenous
+  stream; `arrival_prob(t, rush, config)`; `generate_episode(rng, config, t_start=0, rush=None)`
+  draws the window when `rush is None`. Common random numbers still hold (the window belongs to the seed).
+- `cafe_env.py`: `reset` keeps the true window private (`self._rush`), like the future arrivals;
+  `reseed(seed, rush)` regenerates the future for a given window hypothesis.
+- belief (small new module): exact Bayes filter over the possible start ticks from the observed
+  arrival / no arrival in every tick. It gives `P(rush now)` and lets MCTS sample a start per
+  simulation (root sampling). Passing the true window instead is the fully informed ablation.
+- `observation.py` (DQN): no `lam(t)`; use `P(rush now)` or arrival counts of the last 1 / 3 / 5 min.
+- baselines: "keep k shots while `P(rush now) > p`" or "while more than n arrivals in the last minute".
+- `game/`: hide the rush marker in the day bar and the "RUSH HOUR!" label (they show the true window).
+- tests: `test_demand` (window tests), `test_config` (new key and its validation).
+
+**Not planned:** more noise without a decision behind it (random dispense times, spills) and
+drink-specific coffee times.
 
 **Evaluation note.** `return` is discounted from t = 0 with γ = 0.99 per tick, so the weight of a reward
 halves every 69 ticks (5.8 min) and the rush (ticks 180–420) enters with weights between 0.16 and 0.015.
-Report the undiscounted metrics and the undiscounted score; keep γ for planning and learning.
-
-**To decide (S + J):** which of 1–3 to adopt, the exact values in 2 (tune with the baselines), and
-whether 3 replaces the removed patience POMDP in the report.
+Report the undiscounted metrics and `score` (both in `metrics.py`); keep γ for planning and learning.
 
 ## Suggested order of work
 
-1. remaining env tests (single order timing, masking, clone/seeding, smoke test)
-2. `policies/heuristics.py` + `evaluation/` → baseline table; tune load (rho ≈ 0.8–0.9 in the rush)
-3. `policies/mcts.py` → `scripts/run_mcts.py`
-4. `env/observation.py` + `policies/dqn/` → `scripts/train_dqn.py`
-5. `scripts/evaluate_all.py`, `scripts/sweep_load.py` → figures for the report
+1. `policies/mcts.py` → `scripts/run_mcts.py` (J); `env/observation.py` (S)
+2. `policies/dqn/` → `scripts/train_dqn.py` (S)
+3. remaining env tests (single order timing, masking, clone/seeding, smoke test) and the cleanup listed under
+   "Proposed simplifications"
+4. decide on the uncertain rush once MCTS can be compared with RushK
+5. `scripts/evaluate_all.py`, `scripts/sweep_load.py`, `evaluation/plots.py` → figures for the report
