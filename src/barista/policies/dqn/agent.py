@@ -16,7 +16,6 @@ import torch
 import torch.nn.functional as F
 from pathlib import Path
 
-from barista.env.observation import obs_dim
 from barista.policies.dqn.network import QNetwork, masked_argmax
 from barista.env.observation import encode, mask, obs_dim
 from barista.policies.base import Policy
@@ -87,7 +86,7 @@ class DQNPolicy(Policy):
         super().__init__(config)
         self.agent = DQNAgent(config)
         path = Path(config["dqn"]["checkpoint"])
-        if not path:
+        if not path.exist():
             raise FileNotFoundError("File not found, look in scripts/train_dqn.py")
         else:
             self.agent.load(path)
