@@ -43,12 +43,6 @@ class DQNAgent:
             with torch.no_grad():
                 q = self.online(torch.as_tensor(obs).unsqueeze(0))
                 return int(masked_argmax(q, torch.as_tensor(mask).unsqueeze(0)))
-        # mit Wahrscheinlichkeit eps: zufällige GÜLTIGE Aktion
-        #     int(self.rng.choice(np.flatnonzero(mask)))
-        # sonst: beste gültige Aktion laut Online-Netz
-        #     with torch.no_grad():
-        #         q = self.online(torch.as_tensor(obs).unsqueeze(0))          # Form (1, n_actions)
-        #     int(masked_argmax(q, torch.as_tensor(mask).unsqueeze(0)))
 
     def update(self, batch):
         """One gradient step on a batch from the replay buffer. Returns the loss as a float."""
