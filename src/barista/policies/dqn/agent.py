@@ -86,7 +86,7 @@ class DQNPolicy(Policy):
         super().__init__(config)
         self.agent = DQNAgent(config)
         path = Path(config["dqn"]["checkpoint"])
-        if not path.exist():
+        if not path.exists():
             raise FileNotFoundError("File not found, look in scripts/train_dqn.py")
         else:
             self.agent.load(path)
