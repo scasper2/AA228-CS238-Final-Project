@@ -14,9 +14,12 @@ Training loop:
 import numpy as np
 import torch
 import torch.nn.functional as F
+from pathlib import Path
 
 from barista.env.observation import obs_dim
 from barista.policies.dqn.network import QNetwork, masked_argmax
+from barista.env.observation import encode, mask, obs_dim
+from barista.policies.base import Policy
 
 
 class DQNAgent:
@@ -63,3 +66,31 @@ class DQNAgent:
         if self.updates % self.target_update == 0:
             self.target.load_state_dict(self.online.state_dict())
         return loss.item()
+
+    def save(self, path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"online": self.online.state_dict(), "updates": self.updates}, path)
+
+    def load(self, path):
+        state = torch.load(path)
+        self.online.load_state_dict(state["online"])
+        self.target.load_state_dict(state["online"])
+        self.updates = state["updates"]
+
+
+class DQNPolicy(Policy):
+    """Trained DQN agent as a policy for the evaluation runner: always greedy, no exploration."""
+
+    name = "dqn"
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.agent = DQNAgent(config)
+        path = Path(config["dqn"]["checkpoint"])
+        if not path:
+            raise FileNotFoundError("File not found, look in scripts/train_dqn.py")
+        else:
+            self.agent.load(path)
+
+    def act(self, env):
+        return self.agent.act(encode(env), mask(env), eps=0.0)

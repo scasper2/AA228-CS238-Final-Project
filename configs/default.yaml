@@ -44,6 +44,7 @@ dqn:
   eps_end: 0.05
   eps_decay_fraction: 0.3
   hidden: [128, 128]
+  checkpoint: results/dqn/best.pt
 
 evaluation:
   n_seeds: 100
