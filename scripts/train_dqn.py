@@ -18,10 +18,12 @@ from barista.policies.dqn.agent import DQNAgent
 from barista.policies.dqn.replay_buffer import ReplayBuffer
 from barista.utils.config import load_config
 from barista.utils.seeding import seed_everything, train_seed
+from barista.policies.base import make_policy
 
 VALIDATION_SEEDS = range(2000, 2010)
 WARMUP = 5000
 VALIDATE_EVERY = 20
+GUIDE_SHARE = 0.5
 
 
 def greedy_score(agent, config, seeds):
@@ -39,7 +41,7 @@ def greedy_score(agent, config, seeds):
     return float(np.mean(scores))
 
 
-def train(config, total_steps, seed=0):
+def train(config, total_steps, seed=0, guide=None):
 
     seed_everything(seed)
     d = config["dqn"]
@@ -52,6 +54,8 @@ def train(config, total_steps, seed=0):
     env = CafeEnv(config)
     decay_steps = d["eps_decay_fraction"] * total_steps
     step, episode, best = 0, 0, -float("inf")
+    rng = np.random.default_rng(seed)
+    guide_policy = make_policy(guide, config) if guide else None
     with open(out / "log.csv", "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["episode", "step", "eps", "score", "loss", "val_score"])
@@ -64,7 +68,15 @@ def train(config, total_steps, seed=0):
                 d["eps_end"],
                 d["eps_start"] - (d["eps_start"] - d["eps_end"]) * step / decay_steps,
             )
-            a = agent.act(obs, m, eps)
+
+            if rng.random() < eps:
+                if guide_policy and rng.random() < GUIDE_SHARE:
+                    a = guide_policy.act(env)
+                else:
+                    a = agent.act(obs, m, eps=1.0)
+            else:
+                a = agent.act(obs, m, eps=0.0)
+
             _, R, done, info = env.step(a)
             obs2, m2 = encode(env), mask(env)
             buffer.add(obs, a, R, obs2, done, info["tau"], m2)
@@ -100,10 +112,15 @@ def main():
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--steps", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--guide", default=None)
+    parser.add_argument("--name", default=None)
     args = parser.parse_args()
-    config = load_config(args.config)
+    overrides = (
+        {"dqn.checkpoint": f"results/{args.name}/best.pt"} if args.name else None
+    )
+    config = load_config(args.config, overrides)
     steps = args.steps if args.steps is not None else config["dqn"]["total_steps"]
-    train(config, steps, args.seed)
+    train(config, steps, args.seed, args.guide)
 
 
 if __name__ == "__main__":
