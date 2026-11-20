@@ -18,12 +18,72 @@ simulate(sim, h, d):
                           Q[h,a] + c * sqrt(log Nh[h] / N[h,a])
     q = R + gamma**tau * simulate(sim, h + (a,), d - 1)
     incremental mean update of Q[h,a]; increment N[h,a], Nh[h]
-
-TODO
-[ ] tables N, Q, Nh (dicts keyed by (h, a) and h)
-[ ] valid-action filtering per node (valid set can differ between samples)
-[ ] rollout with GcMu and discount gamma**tau
-[ ] hyperparameters from config: n_iter, depth, c (scale c to reward magnitude!)
-[ ] flag to disable root sampling (for the value-of-information ablation)
-[ ] record planning time per decision
 """
+
+import math
+from collections import defaultdict
+
+from barista.policies.base import Policy, make_policy
+from barista.utils.seeding import make_rng, new_seed
+
+
+class MCTSPolicy(Policy):
+    name = "mcts"
+
+    def __init__(self, config):
+        super().__init__(config)
+        m = config["mcts"]
+        self.n_iter = m["n_iter"]
+        self.depth = m["depth"]
+        self.c = m["c"]
+        self.gamma = config["time"]["gamma"]
+        self.rollout_policy = make_policy(m["rollout"], config)
+        self.rng = make_rng(0)
+
+    def reset(self):
+        self.rng = make_rng(0)
+
+    def act(self, env):
+        self.N = defaultdict(int)
+        self.Q = defaultdict(float)
+        self.Nh = defaultdict(int)
+        self.Nh[()] = 1
+        for _ in range(self.n_iter):
+            sim = env.clone()
+            sim.reseed(new_seed(self.rng))
+            self.simulate(sim, (), self.depth)
+        tried = [a for a in env.valid_actions() if self.N[((), a)] > 0]
+        return max(tried, key=lambda a: self.Q[((), a)])
+
+    def simulate(self, sim, h, d):
+        if d == 0 or sim.done():
+            return 0.0
+        if self.Nh[h] == 0:
+            self.Nh[h] = 1
+            return self.rollout(sim, d)
+        A = sim.valid_actions()
+        untried = [a for a in A if self.N[(h, a)] == 0]
+        if untried:
+            a = int(self.rng.choice(untried))
+        else:
+            a = max(
+                A,
+                key=lambda a: self.Q[(h, a)]
+                + self.c * math.sqrt(math.log(self.Nh[h]) / self.N[(h, a)]),
+            )
+        _, R, done, info = sim.step(a)
+        q = R + self.gamma ** info["tau"] * self.simulate(sim, h + (a,), d - 1)
+        self.N[(h, a)] += 1
+        self.Nh[h] += 1
+        self.Q[(h, a)] += (q - self.Q[(h, a)]) / self.N[(h, a)]
+        return q
+
+    def rollout(self, sim, d):
+        G, disc = 0.0, 1.0
+        counter = 0
+        while counter < d and not sim.done():
+            _, R, _, info = sim.step(self.rollout_policy.act(sim))
+            G += disc * R
+            disc *= self.gamma ** info["tau"]
+            counter += 1
+        return G

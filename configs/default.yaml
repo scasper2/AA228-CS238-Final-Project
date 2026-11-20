@@ -33,6 +33,7 @@ mcts:
   depth: 25
   c: 1.0
   root_sampling: true
+  rollout: rushk
 
 dqn:
   total_steps: 500000
