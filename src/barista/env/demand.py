@@ -48,6 +48,7 @@ Expected numbers with the default config (use them for tests / sanity checks):
 Sanity check to document: the coffee dispenser is the bottleneck (~2.4 orders/min max);
 target utilisation rho ~ 0.8-0.9 during the rush, otherwise all policies look the same.
 """
+
 from typing import NamedTuple
 from barista.env.recipes import DRINKS
 import numpy as np
@@ -59,31 +60,51 @@ class Arrival(NamedTuple):
     ptype: str
     patience: int
 
-def arrival_prob(t, config):
+
+def arrival_prob(t, config, rush=None):
+    r0, r1 = rush if rush is not None else config["derived"]["rush_ticks"]
     d = config["derived"]
-    if d["rush_ticks"][0] <= t < d["rush_ticks"][1]:
+    if r0 <= t < r1:
         return d["p_arrival_rush"]
     else:
         return d["p_arrival_base"]
 
+
 def drink_probs(config):
     return np.array([config["demand"]["drink_mix"][d] for d in DRINKS])
+
 
 def sample_drink(rng, config):
     return str(rng.choice(DRINKS, p=drink_probs(config)))
 
+
 def sample_type(rng, drink, config):
-    return "impatient" if rng.random() < config["demand"]["prior_impatient"][drink] else "patient"
+    return (
+        "impatient"
+        if rng.random() < config["demand"]["prior_impatient"][drink]
+        else "patient"
+    )
+
 
 def sample_patience(rng, ptype, config):
     return int(rng.geometric(config["derived"]["hazard"][ptype]))
 
-def generate_episode(rng, config, t_start=0):
+
+def generate_episode(rng, config, t_start=0, rush=None):
     arrivals = []
     for t in range(t_start, config["derived"]["T_END"]):
-        if rng.random() < arrival_prob(t, config):
+        if rng.random() < arrival_prob(t, config, rush):
             drink = sample_drink(rng, config)
             ptype = sample_type(rng, drink, config)
             patience = sample_patience(rng, ptype, config)
             arrivals.append(Arrival(t, drink, ptype, patience))
     return arrivals
+
+
+def sample_rush(rng, config):
+    d = config["derived"]
+    if d["rush_start_ticks"] is None:
+        return d["rush_ticks"]
+    lo, hi = d["rush_start_ticks"]
+    start = int(rng.integers(lo, hi + 1))
+    return (start, start + d["rush_length_ticks"])

@@ -20,6 +20,7 @@ demand:
   drink_mix: {espresso: 0.25, americano: 0.25, cappuccino: 0.25, latte: 0.25}
   patience_mean_min: {patient: 6.0, impatient: 2.0}
   prior_impatient: {espresso: 0.6, americano: 0.4, cappuccino: 0.3, latte: 0.3}
+  rush_start_range_min: null 
 
 reward:
   R0: 1.0

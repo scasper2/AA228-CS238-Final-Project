@@ -28,6 +28,7 @@ Validation:
 Tests (tests/test_config.py): the bracketed defaults above; an override changes the derived value
 (rush 3.0 -> p_arrival_rush 0.25); a misspelled drink or a mix that does not sum to 1 raises ValueError.
 """
+
 import yaml
 
 from barista.env.recipes import DRINKS
@@ -44,13 +45,17 @@ def check_drinks(d, name):
 def check_positive_int(value, name):
     """Raise if `value` is not a positive integer (tick counts)."""
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"{name} must be a positive integer number of ticks, got {value!r}")
+        raise ValueError(
+            f"{name} must be a positive integer number of ticks, got {value!r}"
+        )
 
 
 def check_probability(value, name):
     """Raise if `value` is not strictly between 0 and 1 (per-tick probabilities)."""
     if not 0 < value < 1:
-        raise ValueError(f"{name} must lie in (0, 1), got {value} (choose a smaller dt or rate)")
+        raise ValueError(
+            f"{name} must lie in (0, 1), got {value} (choose a smaller dt or rate)"
+        )
 
 
 def load_config(path, overrides: dict = None):
@@ -78,6 +83,14 @@ def load_config(path, overrides: dict = None):
     if not (0 <= start < end <= config["time"]["episode_minutes"]):
         raise ValueError("Rush window not in episode")
 
+    start_range = config["demand"]["rush_start_range_min"]
+    if start_range is not None:
+        lo, hi = start_range
+        if not (
+            0 <= lo <= hi and hi + (end - start) <= config["time"]["episode_minutes"]
+        ):
+            raise ValueError("rush_start_range_min does not fit into the episode")
+
     check_positive_int(config["time"]["dt_seconds"], "time.dt_seconds")
     if 60 % config["time"]["dt_seconds"] != 0:
         raise ValueError("dt has to be an integer divisor of 60")
@@ -99,9 +112,19 @@ def load_config(path, overrides: dict = None):
         "rush_ticks": (rush_win[0] * tpm, rush_win[1] * tpm),
         "p_arrival_base": config["demand"]["base_rate_per_min"] / tpm,
         "p_arrival_rush": config["demand"]["rush_rate_per_min"] / tpm,
-        "hazard": {typ: 1 / (mean * tpm) for typ, mean in config["demand"]["patience_mean_min"].items()},
-        "n_actions": cafe["n_max_orders"] + 2,  # advance(i) for each slot + pre_shot + wait
+        "hazard": {
+            typ: 1 / (mean * tpm)
+            for typ, mean in config["demand"]["patience_mean_min"].items()
+        },
+        "n_actions": cafe["n_max_orders"]
+        + 2,  # advance(i) for each slot + pre_shot + wait
         "reward_scale": 1 / config["reward"]["c_abandon"],
+        "rush_start_ticks": (
+            None
+            if start_range is None
+            else (start_range[0] * tpm, start_range[1] * tpm)
+        ),
+        "rush_length_ticks": (rush_win[1] - rush_win[0]) * tpm,
     }
 
     # 4) numeric checks (need tpm, so they come after the derived values)
