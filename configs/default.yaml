@@ -50,3 +50,9 @@ dqn:
 evaluation:
   n_seeds: 100
   seed_offset: 1000
+
+rollout:
+  base: rushk     
+  scenarios: 16        
+  horizon_ticks: 36   
+  z: 3.5         

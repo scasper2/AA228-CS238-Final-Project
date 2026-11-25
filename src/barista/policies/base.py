@@ -1,11 +1,5 @@
 """
 Common policy interface so the evaluation runner treats all policies the same.
-
-TODO
-[x] Policy with: name, reset() (per episode), act(env) -> action
-    (policies receive the env so heuristics/MCTS can query valid_actions() and clone();
-     DQN only uses observation.encode(env) and the mask)
-[x] registry / factory: make_policy(name, config) -> Policy
 """
 
 import importlib
@@ -23,6 +17,7 @@ class Policy:
     def act(self, env):
         raise NotImplementedError
 
+
 POLICIES = {
     "random": ("barista.policies.heuristics", "RandomPolicy"),
     "fifo": ("barista.policies.heuristics", "FIFO"),
@@ -32,6 +27,7 @@ POLICIES = {
     "shotqueue": ("barista.policies.heuristics", "ShotQueue"),
     "alwaysk": ("barista.policies.heuristics", "AlwaysK"),
     "rushk": ("barista.policies.heuristics", "RushK"),
+    "rollout": ("barista.policies.rollout", "RolloutPolicy"),
 }
 
 
