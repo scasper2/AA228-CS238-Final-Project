@@ -206,3 +206,44 @@ def test_clone_has_its_own_belief(hidden):
         sim.step(sim.WAIT)
     assert np.array_equal(env.belief.w, before)
     assert not np.array_equal(sim.belief.w, before)
+
+
+# ---------------------------------------------------------------- step 4: BeliefK
+def test_beliefk_is_registered(hidden):
+    assert make_policy("beliefk", hidden).name == "beliefk"
+
+
+def test_beliefk_equals_rushk_when_the_window_is_known(fixed):
+    from barista.policies.heuristics import BeliefK, RushK
+    same_lead = type("SameLead", (BeliefK,), {"k": RushK.k, "lead_ticks": RushK.lead_ticks})
+    for seed in (1000, 1001, 1002):
+        belief = run_episode(CafeEnv(fixed), same_lead(fixed), seed)
+        clock = run_episode(CafeEnv(fixed), RushK(fixed), seed)
+        assert belief == clock
+
+
+def test_beliefk_only_pulls_shots_when_the_belief_is_above_its_threshold(hidden):
+    env = CafeEnv(hidden)
+    env.reset(1003)
+    policy = make_policy("beliefk", hidden)
+    pulls = 0
+    while not env.done():
+        action = policy.act(env)
+        assert action in env.valid_actions()
+        if action == env.PRE_SHOT:
+            pulls += 1
+            assert env.belief.p_rush_within(env.t, policy.lead_ticks) > policy.threshold
+        env.step(action)
+    assert pulls > 0
+
+
+def test_beliefk_does_not_read_the_true_window(hidden):
+    # same observations, different hidden truth: the decision must be the same
+    env = CafeEnv(hidden)
+    env.reset(1004)
+    policy = make_policy("beliefk", hidden)
+    for _ in range(40):
+        env.step(policy.act(env))
+    other = env.clone()
+    other._rush = (other._rush[0] + 100, other._rush[1] + 100)
+    assert policy.act(env) == policy.act(other)

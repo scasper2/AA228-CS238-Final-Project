@@ -28,6 +28,7 @@ POLICIES = {
     "alwaysk": ("barista.policies.heuristics", "AlwaysK"),
     "rushk": ("barista.policies.heuristics", "RushK"),
     "rollout": ("barista.policies.rollout", "RolloutPolicy"),
+    "beliefk": ("barista.policies.heuristics", "BeliefK"),
 }
 
 
