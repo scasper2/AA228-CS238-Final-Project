@@ -102,8 +102,9 @@ class RushK(AlwaysK):
 
 class BeliefK(AlwaysK):
     name = "beliefk"
-    lead_ticks = 24
-    threshold = 0.5
+    k = 2
+    lead_ticks = 12
+    threshold = 0.2
 
     def allowed(self, env):
         return env.belief.p_rush_within(env.t, self.lead_ticks) > self.threshold

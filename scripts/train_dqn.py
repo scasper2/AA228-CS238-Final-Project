@@ -115,12 +115,15 @@ def main():
     parser.add_argument("--guide", default=None)
     parser.add_argument("--name", default=None)
     parser.add_argument("--lr", type=float, default=None)
+    parser.add_argument("--hidden", action="store_true")
     args = parser.parse_args()
     overrides = {}
     if args.name:
         overrides["dqn.checkpoint"] = f"results/{args.name}/best.pt"
     if args.lr is not None:
         overrides["dqn.lr"] = args.lr
+    if args.hidden:
+        overrides["demand.rush_start_range_min"] = [10, 30]
     config = load_config(args.config, overrides or None)
     steps = args.steps if args.steps is not None else config["dqn"]["total_steps"]
     train(config, steps, args.seed, args.guide)

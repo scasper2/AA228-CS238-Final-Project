@@ -68,7 +68,11 @@ def encode(env):
     v.append(1.0 if coffee.occupant == "SHOT" else 0.0)
     v.append(min(t / env.T_END, 1.5))
     if t < env.T_END:
-        v.append(arrival_prob(t, env.config) / env.config["derived"]["p_arrival_rush"])
+        d = env.config["derived"]
+        expected = d["p_arrival_base"] + (
+            d["p_arrival_rush"] - d["p_arrival_base"]
+        ) * env.belief.p_rush_now(t)
+        v.append(expected / d["p_arrival_rush"])
     else:
         v.append(0.0)
     return np.array(v, dtype=np.float32)
