@@ -112,3 +112,97 @@ def test_fixed_scenario_still_gives_the_known_fifo_score(fixed):
     env = CafeEnv(fixed)
     G, events = run_episode(env, make_policy("fifo", fixed), 1000)
     assert episode_metrics(events, G, fixed)["score"] == pytest.approx(1412.35, abs=0.01)
+
+
+# ---------------------------------------------------------------- step 3: wiring in CafeEnv
+def run_shift(cfg, seed, name="fifo"):
+    env = CafeEnv(cfg)
+    env.reset(seed)
+    policy = make_policy(name, cfg)
+    policy.reset()
+    while not env.done():
+        env.step(policy.act(env))
+    return env
+
+
+def test_env_draws_its_rush_window_from_the_seed(hidden, fixed):
+    for seed in (1000, 1001, 1002):
+        env = CafeEnv(hidden)
+        env.reset(seed)
+        rng = make_rng(seed)
+        window = sample_rush(rng, hidden)
+        assert tuple(env._rush) == tuple(window)
+        assert list(env.arrivals.values()) == generate_episode(rng, hidden, rush=window)
+    starts = set()
+    for seed in range(1000, 1020):
+        env = CafeEnv(hidden)
+        env.reset(seed)
+        starts.add(env._rush[0])
+    assert len(starts) > 10
+    env = CafeEnv(fixed)
+    env.reset(1000)
+    assert tuple(env._rush) == (180, 420)
+
+
+def test_env_keeps_a_belief_and_updates_it_every_tick(hidden):
+    hits = 0
+    for seed in range(1000, 1020):
+        env = run_shift(hidden, seed)
+        assert env.belief.w.sum() == pytest.approx(1.0)
+        estimate = int(env.belief.starts[env.belief.w.argmax()])
+        hits += abs(estimate - env._rush[0]) <= 24
+    assert hits >= 14                                   # the env's own filter finds the true start in most shifts
+
+
+def test_belief_is_uninformed_at_the_start_and_sharp_at_the_end(hidden):
+    env = CafeEnv(hidden)
+    env.reset(1000)
+    assert env.belief.w.max() < 0.02                    # 241 hypotheses, one observation
+    env = run_shift(hidden, 1000)
+    assert env.belief.w.max() > 0.02
+
+
+def test_reseed_takes_its_window_from_the_belief_not_from_the_truth(hidden):
+    env = CafeEnv(hidden)
+    env.reset(1000)
+    truth = tuple(env._rush)
+    drawn = set()
+    for seed in range(60):
+        sim = env.clone()
+        sim.reseed(seed)
+        drawn.add(tuple(sim._rush))
+        lo, hi = hidden["derived"]["rush_start_ticks"]
+        assert lo <= sim._rush[0] <= hi
+    assert len(drawn) > 30                              # many different hypotheses, not always the true window
+    assert tuple(env._rush) == truth                    # planning on a clone leaves the real env alone
+
+
+def test_reseed_with_an_explicit_window_uses_it(hidden):
+    env = CafeEnv(hidden)
+    env.reset(1000)
+    sim = env.clone()
+    sim.reseed(5, rush=(300, 540))
+    assert tuple(sim._rush) == (300, 540)
+    assert all(tick > env.t for tick in sim.arrivals)
+    rng = make_rng(5)
+    assert list(sim.arrivals.values()) == generate_episode(rng, hidden, t_start=env.t + 1, rush=(300, 540))
+
+
+def test_reseed_in_the_fixed_scenario_is_unchanged(fixed):
+    env = CafeEnv(fixed)
+    env.reset(1000)
+    sim = env.clone()
+    sim.reseed(77)
+    assert list(sim.arrivals.values()) == generate_episode(make_rng(77), fixed, t_start=env.t + 1)
+    assert tuple(sim._rush) == (180, 420)
+
+
+def test_clone_has_its_own_belief(hidden):
+    env = CafeEnv(hidden)
+    env.reset(1000)
+    sim = env.clone()
+    before = env.belief.w.copy()
+    for _ in range(50):
+        sim.step(sim.WAIT)
+    assert np.array_equal(env.belief.w, before)
+    assert not np.array_equal(sim.belief.w, before)
