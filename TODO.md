@@ -10,7 +10,7 @@ Background, commands and all results so far: `README.md`.
 
 - [ ] `[S]` Distil the rollout into a rule for two machines: one shot at an idle café outside the rush, and
   skip orders whose second dispenser is taken; measure how much of the +1083 over RushK it recovers
-- [ ] `[S]` MCTS with two machines, 30 seeds, against RushK; DQN with two machines and hidden rush
+- [ ] `[S]` MCTS with two machines, 30 seeds, against RushK (running)
 - [ ] `[S]` Several arms (`cafe.n_arms`, README "Several arms (planned)"), then tests for it
 - [ ] `[S+J]` Check the exact deadline of the final report and whether the status update was submitted
 
@@ -64,6 +64,6 @@ Background, commands and all results so far: `README.md`.
 - [x] `[S]` Hidden rush: config key, sampled window, Bayes filter (`rush_belief.py`), `env.belief`,
   belief-based `reseed` and observation, `BeliefK` (tuned on validation seeds)
 - [x] `[S]` Two machines: rollout vs. RushK +1083 ± 366, vs. BeliefK (hidden) +990 ± 304 (30 seeds each);
-  DQN +366 ± 224 vs. FIFO, equal to AlwaysK
+  DQN +366 ± 224 vs. FIFO (known window) and +151 ± 211 (hidden), equal to AlwaysK in both
 - [x] `[S]` Several coffee machines (`cafe.n_coffee_machines`, `configs/two_machines.yaml`,
   `tests/test_multi_machine.py`); baselines evaluated in both scenarios

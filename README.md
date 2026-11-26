@@ -162,7 +162,7 @@ the customers, similar to 6.5% with one machine), difference to FIFO:
 | BeliefK (parameters from the one-machine café) | +913 ± 167 | +742 ± 177 |
 | Random | −8459 ± 369 | |
 | Rollout vs. its base rule (30 seeds) | **+1083 ± 366** (base RushK, wins 26 of 30) | **+990 ± 304** (base BeliefK, wins 23 of 30) |
-| DQN (1.5M steps, one training seed) | +366 ± 224; vs. AlwaysK +70 ± 205 | open |
+| DQN (1.5M steps, one training seed) | +366 ± 224; vs. AlwaysK +70 ± 205 | +151 ± 211; vs. AlwaysK −165 ± 185 |
 | MCTS | open | open |
 
 What this says so far:
@@ -175,8 +175,9 @@ What this says so far:
   idle café outside the rush, and during the rush it sometimes starts a younger order than the oldest.
   Re-tuning RushK (k, lead) on validation seeds gains at most about 60 points, so the gap is not a
   badly tuned baseline.
-- **DQN with two machines** beats FIFO but is indistinguishable from AlwaysK (same wait, about 10
-  wasted shots per shift): it learned to stock, not when to stock.
+- **DQN with two machines** is indistinguishable from AlwaysK in both scenarios (7 to 10 wasted shots
+  per shift): it learned to stock, not when to stock. With the known window it beats FIFO, with the
+  hidden rush it does not (+151 ± 211).
 - AlwaysK moves from far below FIFO (one machine) to above it (two machines), so whether blind
   stocking pays depends on the load.
 
