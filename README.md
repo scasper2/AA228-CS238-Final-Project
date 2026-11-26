@@ -163,7 +163,7 @@ the customers, similar to 6.5% with one machine), difference to FIFO:
 | Random | −8459 ± 369 | |
 | Rollout vs. its base rule (30 seeds) | **+1083 ± 366** (base RushK, wins 26 of 30) | **+990 ± 304** (base BeliefK, wins 23 of 30) |
 | DQN (1.5M steps, one training seed) | +366 ± 224; vs. AlwaysK +70 ± 205 | +151 ± 211; vs. AlwaysK −165 ± 185 |
-| MCTS | open | open |
+| MCTS vs. RushK (30 seeds, 300 iterations, RushK rollouts) | −1129 ± 306 (wins 1 of 30) | open |
 
 What this says so far:
 
@@ -178,6 +178,10 @@ What this says so far:
 - **DQN with two machines** is indistinguishable from AlwaysK in both scenarios (7 to 10 wasted shots
   per shift): it learned to stock, not when to stock. With the known window it beats FIFO, with the
   hidden rush it does not (+151 ± 211).
+- **MCTS with two machines** ends about 1100 points below the rule it uses for its own rollouts
+  (8.9 wasted shots per shift, highest p95 wait). Rollout and MCTS use the same simulator and the same
+  base rule; the rollout compares every action on the same sampled futures and deviates only if a
+  paired test passes, open-loop UCT does neither.
 - AlwaysK moves from far below FIFO (one machine) to above it (two machines), so whether blind
   stocking pays depends on the load.
 
