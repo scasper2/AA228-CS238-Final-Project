@@ -61,6 +61,12 @@ score and discounted return.
 **Arcade mode** runs in real time (walking and thinking cost ticks). It is for fun and is marked
 as such in the results.
 
+## Limits
+
+The game draws and drives the default café: one coffee machine, one arm. With
+`cafe.n_coffee_machines > 1` it is not usable yet. In the hidden-rush scenario it would still show
+the nominal rush window in the day bar, so it has no switch for that scenario yet.
+
 ## Score
 
 `score = 100 x undiscounted reward` (before the division by `c_abandon`):
