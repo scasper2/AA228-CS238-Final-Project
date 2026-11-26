@@ -18,7 +18,7 @@ import csv
 from pathlib import Path
 
 from barista.env.cafe_env import CafeEnv
-from barista.env.recipes import DISPENSER, RECIPES
+from barista.env.recipes import RECIPES
 from barista.evaluation.metrics import episode_metrics
 from barista.policies.base import make_policy
 
@@ -103,8 +103,16 @@ def is_waiting(env, order):
 
 
 def source(order):
-    """Station where the cup of this order is picked up."""
+    """Station where the cup of this order is picked up (the unit it stands in, or the cup tower)."""
     return order.location if order.in_dispenser() else "CUPS"
+
+
+def unit_for(env, kind):
+    """Unit of this kind the env would use right now: the first free one, else the first one."""
+    free = env._free_unit(kind)
+    if free is not None:
+        return free
+    return next(name for name in env.units if env.unit_kind[name] == kind)
 
 
 def destination(env, order):
@@ -112,17 +120,39 @@ def destination(env, order):
     recipe = RECIPES[order.drink]
     if not order.in_dispenser():
         shot = (recipe[0] == "COFFEE" and len(env.buffer) > 0
-                and (len(recipe) == 1 or env.dispensers[DISPENSER[recipe[1]]].free()))
+                and (len(recipe) == 1 or env._free_unit(recipe[1]) is not None))
         if shot:  # a buffered shot replaces the coffee step
-            return "PICKUP" if len(recipe) == 1 else recipe[1]
-        return recipe[0]
+            return "PICKUP" if len(recipe) == 1 else unit_for(env, recipe[1])
+        return unit_for(env, recipe[0])
     nxt = order.next_target()
-    return "PICKUP" if nxt == "deliver" else nxt
+    return "PICKUP" if nxt == "deliver" else unit_for(env, nxt)
+
+
+def shot_station(env):
+    """Coffee machine where pre_shot would brew right now (None if every machine is taken)."""
+    return env._free_unit("COFFEE")
+
+
+def shots_in_pipeline(env):
+    """Shots on the shelf plus the ones brewing; pre_shot is only possible below shot_buffer_max."""
+    return len(env.buffer) + sum(d.occupant == "SHOT" for d in env.dispensers)
 
 
 def uses_shot(env, order):
-    """True if starting this order now would use a pre-pulled shot instead of the coffee machine."""
-    return is_waiting(env, order) and destination(env, order) != RECIPES[order.drink][0]
+    """True if starting this order now would use a pre-pulled shot instead of a coffee machine."""
+    return (is_waiting(env, order) and len(env.buffer) > 0 and RECIPES[order.drink][0] == "COFFEE"
+            and (len(RECIPES[order.drink]) == 1 or env._free_unit(RECIPES[order.drink][1]) is not None))
+
+
+def rush_hidden(config):
+    """True if the rush start is random and hidden from the policies (and from the player)."""
+    return config["derived"].get("rush_start_ticks") is not None
+
+
+def rush_profile(env, ticks):
+    """P(rush is on at tick u) under the env's current belief, for every u in `ticks`."""
+    b = env.belief
+    return [float(b.w[(b.starts <= u) & (u < b.starts + b.length)].sum()) for u in ticks]
 
 
 def save_results(path, rows):

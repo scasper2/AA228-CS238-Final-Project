@@ -1,7 +1,7 @@
 # TODO
 
 **Legend:** `[S]` Simon, `[J]` Joshua, `[S+J]` both.
-**Run tests:** `python -m pytest -q` with the project's `.venv` active (291 tests; the 5 DQN tests need PyTorch).
+**Run tests:** `python -m pytest -q` with the project's `.venv` active (319 tests; the 5 DQN tests need PyTorch).
 Background, commands and all results so far: `README.md`.
 
 ---
@@ -20,7 +20,7 @@ Background, commands and all results so far: `README.md`.
 - [ ] `[S]` MCTS on the evaluation seeds with one machine (`scripts/run_mcts.py` is a stub); so far only
   short runs, far below FIFO
 - [ ] `[S]` Three DQN training seeds per variant (now one each), so the result is not one lucky or unlucky run
-- [ ] Game: support two machines / two arms; `--hidden` switch that hides the rush marker and shows the belief
+- [ ] Game: second arm, once the env has it
 - [ ] Test: the demand feature of the observation follows the belief in the hidden scenario
 - [ ] `[J]` remaining env tests: `tests/test_env_single_order.py`, `test_valid_actions.py`,
   `test_clone_and_seeding.py` are still stubs
@@ -65,5 +65,6 @@ Background, commands and all results so far: `README.md`.
 - [x] `[S]` Two machines: rollout vs. RushK +1083 ± 366, vs. BeliefK (hidden) +990 ± 304 (30 seeds each);
   DQN +366 ± 224 vs. FIFO (known window) and +151 ± 211 (hidden), equal to AlwaysK in both
 - [x] `[S]` Two machines: MCTS vs. RushK −1129 ± 306 (30 seeds)
+- [x] Game: several coffee machines (every unit is a station) and hidden rush (`--hidden`, shows the belief)
 - [x] `[S]` Several coffee machines (`cafe.n_coffee_machines`, `configs/two_machines.yaml`,
   `tests/test_multi_machine.py`); baselines evaluated in both scenarios

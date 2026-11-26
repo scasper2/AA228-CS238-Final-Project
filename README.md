@@ -58,13 +58,13 @@ Last updated Nov 25. Open work is in [TODO.md](TODO.md).
 | `policies/mcts.py` | S | done + tests (mechanics); **not evaluated on the evaluation seeds yet** |
 | `policies/dqn/`, `scripts/train_dqn.py` | S | done + tests; trained for one machine (fixed and hidden rush); two machines in training |
 | `evaluation/runner.py`, `evaluation/metrics.py`, `scripts/run_baselines.py` | S | done + tests |
-| `game/`, `scripts/play.py` | S | done + tests (AI-generated, see `game/README.md`); default café only |
+| `game/`, `scripts/play.py` | S | done + tests (AI-generated, see `game/README.md`); also two machines and hidden rush |
 | several arms (`cafe.n_arms`) | S | **config key exists, the env still has one arm** |
 | `scripts/run_mcts.py`, `evaluate_all.py`, `sweep_load.py`, `evaluation/plots.py` | — | stubs |
 | env tests `test_env_single_order.py`, `test_valid_actions.py`, `test_clone_and_seeding.py` | J | stubs |
 | `env/belief.py`, `tests/test_belief.py` (old patience belief, unused) | — | to delete |
 
-`python -m pytest -q`: 291 tests (the 5 DQN tests are skipped where PyTorch is missing).
+`python -m pytest -q`: 319 tests (the 5 DQN tests are skipped where PyTorch is missing).
 
 ## Structure
 
@@ -107,6 +107,7 @@ python scripts/train_dqn.py --steps 1500000                            # -> resu
 python scripts/train_dqn.py --steps 1500000 --hidden --name dqn_hidden # hidden rush
 python scripts/train_dqn.py --config configs/two_machines.yaml --steps 1500000   # -> results/dqn_two/
 python scripts/play.py                                                 # the game
+python scripts/play.py --config configs/two_machines.yaml --hidden     # the game: two machines, hidden rush
 ```
 
 Any set of policies on the same customers, with paired differences (the way to reproduce the tables below). Overrides use dotted keys; the hidden rush is one override:
@@ -196,8 +197,9 @@ python scripts/play.py              # or: --watch gcmu to watch a policy play
 with the policies on the same customers. In fair mode the clock waits at every decision point, so
 the human plays the same semi-MDP with the same reward (checked in `tests/test_game.py`); results
 go to `results/human/`. The GUI was generated with AI assistance (approved by the course staff)
-and does not touch the simulator, the policies or the evaluation. It draws the default café only
-(one coffee machine) and always shows the nominal rush window. Details: [game/README.md](game/README.md).
+and does not touch the simulator, the policies or the evaluation. It also plays the variants:
+`--config configs/two_machines.yaml` for two coffee machines and `--hidden` for the hidden rush (the
+screen then shows the belief instead of the rush window). Details: [game/README.md](game/README.md).
 
 ## Env API
 

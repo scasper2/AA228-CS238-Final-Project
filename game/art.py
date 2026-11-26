@@ -201,7 +201,11 @@ class Art:
         surf.blit(pygame.transform.scale(self.robot[0], (28, 40)), (6, 0))
         return surf
 
-    def background(self):
+    def background(self, stations=None, shelf_x=None):
+        """Static scene. `stations` = [(name, x)], names like "COFFEE2" use the sprite of their kind."""
+        stations = L.STATIONS if stations is None else stations
+        shelf_x = L.SHELF_X if shelf_x is None else shelf_x
+        pickup_x = dict(stations)["PICKUP"]
         bg = pygame.Surface((L.W, L.H))
         bg.fill(PAL["panel"])
 
@@ -218,14 +222,14 @@ class Art:
         for i, x in enumerate(range(0, L.W, 16)):
             bg.fill(PAL["floor_a"] if i % 2 == 0 else PAL["floor_b"], (x, L.LANE_Y, 16, L.COUNTER_Y - L.LANE_Y))
             bg.fill(shade(PAL["floor_b"], 0.86), (x, L.LANE_Y, 1, L.COUNTER_Y - L.LANE_Y))
-        for name, x in L.STATIONS:
+        for name, x in stations:
             bg.fill(PAL["floor_mat"], (x - 13, L.LANE_Y + 1, 26, 2))
-            bg.blit(self.machine[name], (x - 15, L.MACH_Y))
+            bg.blit(self.machine[name.rstrip("0123456789")], (x - 15, L.MACH_Y))
 
         # shelf for pre-pulled shots
-        bg.fill(PAL["wood"], (L.SHELF_X - 11, L.SHELF_Y, 22, 2))
-        bg.fill(PAL["wood_dark"], (L.SHELF_X - 11, L.SHELF_Y + 2, 1, 3))
-        bg.fill(PAL["wood_dark"], (L.SHELF_X + 10, L.SHELF_Y + 2, 1, 3))
+        bg.fill(PAL["wood"], (shelf_x - 11, L.SHELF_Y, 22, 2))
+        bg.fill(PAL["wood_dark"], (shelf_x - 11, L.SHELF_Y + 2, 1, 3))
+        bg.fill(PAL["wood_dark"], (shelf_x + 10, L.SHELF_Y + 2, 1, 3))
 
         # counter
         bg.fill(PAL["wood_light"], (0, L.COUNTER_Y, L.W, 4))
@@ -233,7 +237,7 @@ class Art:
         bg.fill(PAL["wood_dark"], (0, L.COUNTER_Y + 10, L.W, 1))
         for x in range(12, L.W, 24):
             bg.fill(PAL["wood_dark"], (x, L.COUNTER_Y + 5, 1, 5))
-        px = L.STATION_X["PICKUP"]
+        px = pickup_x
         bg.fill(shade(PAL["green"], 0.7), (px - 14, L.COUNTER_Y, 28, 4))
         bg.fill(PAL["green"], (px - 13, L.COUNTER_Y + 1, 26, 2))
 

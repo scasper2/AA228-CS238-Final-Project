@@ -23,6 +23,9 @@ python scripts/play.py           # title screen, then play
 | `python scripts/play.py --opponents fifo gcmu mcts` | choose the rivals (unimplemented ones are skipped) |
 | `python scripts/play.py --minutes 20` | shorter shift (the rush window is scaled) |
 | `python scripts/play.py --rush 1.6` | other rush arrival rate |
+| `python scripts/play.py --config configs/two_machines.yaml` | café with two coffee machines (and the higher demand of that config) |
+| `python scripts/play.py --hidden` | hidden rush: the start is random and not shown, see below |
+| `python scripts/play.py --config configs/two_machines.yaml --hidden --opponents fifo rushk beliefk` | both, against the rules from the report |
 | `python scripts/play.py --scale 4` | window zoom |
 
 ## Controls
@@ -32,7 +35,7 @@ python scripts/play.py           # title screen, then play
 | `A` / `D` or arrow keys | walk |
 | `E` | take a cup / put it down (at CUPS: new cup for the highlighted ticket) |
 | `W` / `S` or `1`–`6` | choose the order that gets the next new cup |
-| `F` | pre-pull an espresso shot (at the coffee machine, hands empty) |
+| `F` | pre-pull an espresso shot (at a coffee machine, hands empty) |
 | `SPACE` | fair mode: let time pass (hold = wait until something new happens) |
 | `Q` | put the cup back |
 | `P`, `+` / `-`, `H` | pause, speed, help |
@@ -61,11 +64,25 @@ score and discounted return.
 **Arcade mode** runs in real time (walking and thinking cost ticks). It is for fun and is marked
 as such in the results.
 
-## Limits
+## Variants of the café
 
-The game draws and drives the default café: one coffee machine, one arm. With
-`cafe.n_coffee_machines > 1` it is not usable yet. In the hidden-rush scenario it would still show
-the nominal rush window in the day bar, so it has no switch for that scenario yet.
+Both come from the config; the game adds no rules of its own.
+
+**Several coffee machines** (`cafe.n_coffee_machines`, up to 3 fit on the screen). Every unit of the
+simulator (`COFFEE`, `COFFEE2`, ...) is a station. Which machine a cup or a shot goes to is not a
+decision in the simulator: it always takes the first free one. The game therefore shows that machine
+as the destination (yellow sign and arrow), and `F` works at the machine the simulator would use.
+Shots that are still brewing count towards the shelf limit.
+
+**Hidden rush** (`--hidden`, or a config with `demand.rush_start_range_min`). The rush window is
+not shown. Instead of "RUSH HOUR!" the top bar shows `RUSH? 37%`, and the day bar shows for every
+time of the day how likely the rush is on then. Both come from `env.belief`, the Bayes filter the
+policies are allowed to read, so the player has the same information as BeliefK or the rollout
+(`tests/test_game.py` checks that the screen does not change when only the true window changes).
+The true window is revealed on the results screen. With `--minutes`, the hidden range is scaled
+like the rush window.
+
+**Several arms** are not in the simulator yet, so the game has one barista.
 
 ## Score
 
@@ -83,9 +100,9 @@ customers in advance, which no policy does.
 
 | File | Content |
 |---|---|
-| `sim.py` | tick-level driver around `CafeEnv`, rival runs, cup destination, score (no pygame) |
+| `sim.py` | tick-level driver around `CafeEnv`, rival runs, cup destination, shot machine, belief profile, score (no pygame) |
 | `app.py` | the pygame application: input, clock modes, drawing |
 | `art.py`, `pixelfont.py`, `layout.py` | pixel art and a 5x7 font built from code (no asset files) |
 
 `sim.py` calls `CafeEnv._apply` and `CafeEnv._tick` (the two methods `step()` is made of) to
-advance one tick at a time. If the simulator's internals change, `tests/test_game.py` will say so.
+advance one tick at a time, and `CafeEnv._free_unit` to know which machine the simulator would use. If the simulator's internals change, `tests/test_game.py` will say so.

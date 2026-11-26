@@ -12,6 +12,14 @@ Modes
             the same semi-MDP as the policies, with the same customers and the same reward.
     arcade  the clock never stops (walking and thinking cost ticks). For fun; not a 1:1 comparison.
     watch   a policy plays and the player only watches.
+
+Variants of the café (both come from the config, the game adds no rules)
+    several coffee machines   every unit of the env ("COFFEE", "COFFEE2", ...) is a station. The env
+                              decides which machine a cup or a shot goes to (the first free one); the
+                              game shows that machine as the destination.
+    hidden rush               the rush window is not shown. The day bar and the "RUSH?" gauge show the
+                              env's belief (env.belief), which is all a policy may use as well. The true
+                              window is revealed when the shift is over.
 """
 from __future__ import annotations
 
@@ -23,7 +31,8 @@ from datetime import datetime
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
-from barista.env.recipes import DISPENSER, RECIPES  # noqa: E402
+from barista.env.cafe_env import CafeEnv  # noqa: E402
+from barista.env.recipes import RECIPES  # noqa: E402
 from barista.policies.base import make_policy  # noqa: E402
 from barista.utils.config import load_config  # noqa: E402
 from barista.utils.seeding import eval_seeds  # noqa: E402
@@ -45,7 +54,7 @@ CONTROLS = [
     ("A/D  ARROWS", "WALK"),
     ("E", "TAKE A CUP / PUT IT DOWN"),
     ("W/S  1-6", "CHOOSE THE ORDER FOR A NEW CUP"),
-    ("F", "PRE-PULL A SHOT AT THE COFFEE MACHINE"),
+    ("F", "PRE-PULL A SHOT AT A COFFEE MACHINE"),
     ("SPACE", "LET TIME PASS (FAIR MODE)"),
     ("Q", "PUT THE CUP BACK"),
     ("P   +/-   H", "PAUSE   SPEED   HELP"),
@@ -91,7 +100,12 @@ class Game:
             zoom = scale or pick_scale()
             self.window = pygame.display.set_mode((L.W * zoom, L.H * zoom))
         self.low = pygame.Surface((L.W, L.H))
-        self.bg = self.art.background()
+        layout_env = CafeEnv(config)               # only for the unit names; never reset or stepped
+        self.unit_kind = dict(layout_env.unit_kind)
+        self.stations, self.shelf_x = L.station_layout(layout_env.units, layout_env.unit_kind, self.font.width)
+        self.station_x = dict(self.stations)
+        self.hidden = gs.rush_hidden(config)
+        self.bg = self.art.background(self.stations, self.shelf_x)
         self.dim = pygame.Surface((L.W, L.H), pygame.SRCALPHA)
         self.dim.fill((16, 14, 28, 185))
 
@@ -107,6 +121,7 @@ class Game:
         self.saved_path = None
         self.paused = False
         self.show_help = False
+        self._profile = (None, [])  # cache for the belief shown in the day bar (hidden rush)
         self.attempts = {}         # seed -> how often this customer stream was started in this session
 
     # ------------------------------------------------------------------ match setup
@@ -138,7 +153,7 @@ class Game:
             self.autopilot = make_policy(self.watch, self.config)
             self.autopilot.reset()
         self.first_decision = True
-        self.px = float(L.STATION_X["CUPS"])
+        self.px = float(self.station_x["CUPS"])
         self.facing = 1
         self.walk_t = 0.0
         self.auto_x = self.px
@@ -197,11 +212,11 @@ class Game:
         self.msg, self.msg_t = text, 1.6
 
     def station(self):
-        name, x = min(L.STATIONS, key=lambda st: abs(st[1] - self.px))
+        name, x = min(self.stations, key=lambda st: abs(st[1] - self.px))
         return name if abs(x - self.px) <= L.REACH else None
 
     def goto(self, name):
-        self.px = float(L.STATION_X[name])
+        self.px = float(self.station_x[name])
 
     def frac(self):
         """Progress within the current tick, for smooth bars."""
@@ -284,9 +299,9 @@ class Game:
         elif st == "PICKUP":
             self.say("BRING A FINISHED DRINK HERE")
         else:
-            occ = env.dispensers[DISPENSER[st]].occupant
+            occ = env.dispensers[env.unit_idx[st]].occupant
             if occ is None:
-                self.say("PRESS F TO PRE-PULL A SHOT" if st == "COFFEE" else "NO CUP HERE")
+                self.say("PRESS F TO PRE-PULL A SHOT" if self.unit_kind[st] == "COFFEE" else "NO CUP HERE")
             elif occ == "SHOT":
                 self.say("A SHOT IS BREWING")
             elif self.order(occ).step_done(env.t):
@@ -320,16 +335,19 @@ class Game:
         env = self.sim.env
         if self.carry is not None:
             self.say("HANDS FULL")
-        elif self.station() != "COFFEE":
-            self.say("GO TO THE COFFEE MACHINE")
-        elif self.sim.can(env.PRE_SHOT):
-            self._apply(env.PRE_SHOT)
+        elif self.unit_kind.get(self.station()) != "COFFEE":
+            self.say("GO TO A COFFEE MACHINE")
         elif self.sim.arm_busy():
             self.say("ARM BUSY")
-        elif len(env.buffer) >= env.B_MAX:
-            self.say("THE SHOT SHELF IS FULL")
-        else:
-            self.say("THE COFFEE MACHINE IS BUSY")
+        elif gs.shots_in_pipeline(env) >= env.B_MAX:
+            self.say("THE SHOT SHELF IS FULL" if len(env.buffer) >= env.B_MAX else "NO ROOM ON THE SHELF FOR ANOTHER SHOT")
+        elif gs.shot_station(env) is None:
+            one = list(self.unit_kind.values()).count("COFFEE") == 1
+            self.say("THE COFFEE MACHINE IS BUSY" if one else "ALL COFFEE MACHINES ARE BUSY")
+        elif self.station() != gs.shot_station(env):   # the env always brews in the first free machine
+            self.say(f"THIS ONE IS BUSY, USE {gs.shot_station(env)}")
+        elif self.sim.can(env.PRE_SHOT):
+            self._apply(env.PRE_SHOT)
 
     def _apply(self, action):
         """The only place where the player changes the simulation."""
@@ -338,7 +356,7 @@ class Game:
         self.sim.apply(action)
         self._track_dispensers()
         if len(env.buffer) < shots:
-            self._float("SHOT USED", L.SHELF_X, L.SHELF_Y - 14, PAL["cyan"])
+            self._float("SHOT USED", self.shelf_x, L.SHELF_Y - 14, PAL["cyan"])
         if action != env.PRE_SHOT and self.autopilot is None:
             self.carry = None
         self.place_intent = 0.0
@@ -409,13 +427,13 @@ class Game:
         """Watch mode: apply the policy's action and send the barista to where it happens."""
         env = self.sim.env
         if action == env.PRE_SHOT:
-            target = "COFFEE"
+            target = gs.shot_station(env)
         else:
             o = env.orders[action]
             target = gs.destination(env, o)
             self.carry = o.order_id
         self._apply(action)
-        self.auto_x = float(L.STATION_X[target])
+        self.auto_x = float(self.station_x[target])
         self.auto_speed = max(WALK_SPEED, abs(self.auto_x - self.px) / (0.8 * self.tick_len))
 
     def _sync_orders(self):
@@ -452,7 +470,7 @@ class Game:
                 self.leaving.append({"x": -8.0, "vx": 90.0, "look": e["t"] % len(self.art.customers),
                                      "age": 0.0, "life": 1.1, "kind": "balk"})
             elif e["type"] == "waste":
-                self._float(f"-{self.p_waste:.0f}", L.SHELF_X, L.SHELF_Y - 14, PAL["red"])
+                self._float(f"-{self.p_waste:.0f}", self.shelf_x, L.SHELF_Y - 14, PAL["red"])
 
     def _float(self, text, x, y, color):
         self.floaters.append({"text": text, "x": x, "y": y, "color": color, "age": 0.0})
@@ -499,6 +517,7 @@ class Game:
                 "attempt": self.attempts.get(self.seed, 1) if kind == "human" else 1,
                 "episode_minutes": self.config["time"]["episode_minutes"],
                 "rush_rate_per_min": self.config["demand"]["rush_rate_per_min"],
+                "coffee_machines": self.config["cafe"]["n_coffee_machines"], "rush_hidden": self.hidden,
                 "lost": sum(e["type"] == "balk" for e in sim.events), **sim.metrics()}
 
     def finish(self):
@@ -545,6 +564,11 @@ class Game:
         if fill > 0:
             self.low.fill(color, (x, y, fill, h))
 
+    @staticmethod
+    def _mix(a, b, f):
+        f = max(0.0, min(1.0, f))
+        return tuple(int(round(x + (y - x) * f)) for x, y in zip(a, b))
+
     def _panel(self, x, y, w, h):
         self.low.fill(PAL["edge_dark"], (x - 1, y - 1, w + 2, h + 2))
         self.low.fill(PAL["edge"], (x, y, w, h))
@@ -552,7 +576,7 @@ class Game:
 
     def _draw_signs(self, near, dest=None, dest_color=None):
         s = self.low
-        for name, x in L.STATIONS + [("SHOTS", L.SHELF_X)]:
+        for name, x in self.stations + [("SHOTS", self.shelf_x)]:
             w = self.font.width(name)
             s.fill(PAL["ink"], (x - w // 2 - 3, L.SIGN_Y - 2, w + 6, 11))
             if name == dest:       # where the carried cup has to go
@@ -575,13 +599,13 @@ class Game:
             dest_color = PAL["yellow"] if reachable else PAL["red"]
         self._draw_signs(near, dest, dest_color)
         if dest is not None:
-            self.font.draw(s, "▼", (L.STATION_X[dest], L.ARROW_Y + int(self.clock_t * 5) % 2), dest_color,
+            self.font.draw(s, "▼", (self.station_x[dest], L.ARROW_Y + int(self.clock_t * 5) % 2), dest_color,
                            align="center", shadow=PAL["ink"])
         if near is not None:
-            pygame.draw.rect(s, PAL["yellow"], (L.STATION_X[near] - 16, L.MACH_Y - 1, 32, 28), 1)
+            pygame.draw.rect(s, PAL["yellow"], (self.station_x[near] - 16, L.MACH_Y - 1, 32, 28), 1)
 
-        for name, m in DISPENSER.items():
-            x = L.STATION_X[name]
+        for name, m in env.unit_idx.items():
+            x = self.station_x[name]
             d = env.dispensers[m]
             if d.occupant is None:
                 continue
@@ -597,13 +621,13 @@ class Game:
                 self.font.draw(s, "✓", (x, L.MACH_Y + 3), PAL["green"], align="center", shadow=PAL["ink"])
 
         for i, created in enumerate(env.buffer.created):   # pre-pulled shots and their shelf life
-            gx = L.SHELF_X - 9 + i * 11
+            gx = self.shelf_x - 9 + i * 11
             s.blit(self.art.shot, (gx, L.SHELF_Y - 6))
             life = 1 - (tf - created) / env.TAU
             self._bar(gx, L.SHELF_Y + 4, 5, 2, life, PAL["green"] if life > 0.35 else PAL["red"])
 
         for o, _ in env.delivering:                         # drink handed over the counter
-            s.blit(self.art.cup(INGREDIENT[RECIPES[o.drink][-1]]), (L.STATION_X["PICKUP"] - 3, L.COUNTER_Y - 5))
+            s.blit(self.art.cup(INGREDIENT[RECIPES[o.drink][-1]]), (self.station_x["PICKUP"] - 3, L.COUNTER_Y - 5))
 
     def _draw_person(self, x, look, cup=False, mark=None):
         s = self.low
@@ -664,11 +688,15 @@ class Game:
         s.fill(PAL["panel"], (0, 0, L.W, L.TOP_H))
         s.fill(PAL["edge"], (0, L.TOP_H - 1, L.W, 1))
         t, T = env.t, env.T_END
-        r0, r1 = (int(round(v)) for v in self.config["derived"]["rush_ticks"])
+        known = not self.hidden or self.screen == "results"    # a hidden rush is revealed after the shift
+        r0, r1 = (int(round(v)) for v in env._rush) if known else (None, None)
+        p_now = env.belief.p_rush_now(min(t, T - 1)) if not known else 0.0
 
         secs = 8 * 3600 + int(t * self.dt_s)
         if t >= T:
             phase, pcol = "CLOSED", PAL["red"]
+        elif not known:
+            phase, pcol = f"RUSH? {100 * p_now:.0f}%", self._mix(PAL["white"], PAL["orange"], p_now)
         elif r0 <= t < r1:
             phase, pcol = "RUSH HOUR!", PAL["orange"]
         else:
@@ -680,11 +708,22 @@ class Game:
         s.fill(PAL["ink"], (bx, by, bw, bh))
         s.fill(PAL["panel2"], (bx + 1, by + 1, bw - 2, bh - 2))
         pos = lambda tick: bx + 1 + int((bw - 2) * min(tick, T) / T)   # noqa: E731
-        s.fill(shade(PAL["orange"], 0.5), (pos(r0), by + 1, pos(r1) - pos(r0), bh - 2))
         now = pos(t + self.frac())
-        s.fill(PAL["dim"], (bx + 1, by + 1, now - bx - 1, bh - 2))
-        if now > pos(r0):
-            s.fill(PAL["orange"], (pos(r0), by + 1, min(now, pos(r1)) - pos(r0), bh - 2))
+        if known:
+            s.fill(shade(PAL["orange"], 0.5), (pos(r0), by + 1, pos(r1) - pos(r0), bh - 2))
+            s.fill(PAL["dim"], (bx + 1, by + 1, now - bx - 1, bh - 2))
+            if now > pos(r0):
+                s.fill(PAL["orange"], (pos(r0), by + 1, min(now, pos(r1)) - pos(r0), bh - 2))
+        else:   # one column per pixel: how likely the rush is on at that time, given what was seen so far
+            cols = range(bx + 1, bx + bw - 1)
+            if self._profile[0] != (id(env), t):           # the belief only changes with the tick
+                self._profile = ((id(env), t), gs.rush_profile(env, [(c - bx - 1 + 0.5) * T / (bw - 2) for c in cols]))
+            profile = self._profile[1]
+            for c, p in zip(cols, profile):
+                if c < now:
+                    s.fill(self._mix(PAL["dim"], PAL["orange"], p), (c, by + 1, 1, bh - 2))
+                elif p > 0:
+                    s.fill(self._mix(PAL["panel2"], shade(PAL["orange"], 0.6), p), (c, by + 1, 1, bh - 2))
         s.fill(PAL["white"], (now, by - 1, 1, bh + 2))
 
         frozen = self.mode == "fair" and self.screen == "play" and not self.time_flows()
@@ -798,7 +837,7 @@ class Game:
                 if self.sim.arm_busy():
                     return "ARM BUSY...", PAL["grey"]
                 return f"{dest} IS OCCUPIED", PAL["red"]
-            arrow = "▶" if L.STATION_X[dest] > self.px else "◀"
+            arrow = "▶" if self.station_x[dest] > self.px else "◀"
             if st == self.carry_src:
                 return f"[E] PUT BACK, OR CARRY TO {dest} {arrow}", PAL["white"]
             return f"CARRY {self.label(o)} TO {dest} {arrow}{shot}", PAL["white"]
@@ -807,11 +846,13 @@ class Game:
             if o is None:
                 return "NO WAITING ORDERS", PAL["grey"]
             return f"[E] CUP FOR {self.label(o)}   [W/S] OTHER ORDER", PAL["yellow"]
-        if st in DISPENSER:
-            occ = env.dispensers[DISPENSER[st]].occupant
+        if st in env.unit_idx:
+            occ = env.dispensers[env.unit_idx[st]].occupant
             if occ is None:
-                if st == "COFFEE" and self.sim.can(env.PRE_SHOT):
-                    return f"[F] PRE-PULL A SHOT (KEEPS {self.mmss(env.TAU)})", PAL["yellow"]
+                if self.unit_kind[st] == "COFFEE" and self.sim.can(env.PRE_SHOT):
+                    if st == gs.shot_station(env):
+                        return f"[F] PRE-PULL A SHOT (KEEPS {self.mmss(env.TAU)})", PAL["yellow"]
+                    return f"{st}: EMPTY   (SHOTS ARE PULLED AT {gs.shot_station(env)})", PAL["grey"]
                 return f"{st}: EMPTY", PAL["grey"]
             if occ == "SHOT":
                 return "PULLING A SHOT...", PAL["grey"]
@@ -866,7 +907,9 @@ class Game:
         if int(self.clock_t * 2) % 2 == 0:
             self.font.draw(s, "PRESS ENTER TO START", (192, 185), PAL["yellow"], align="center")
         rivals = ", ".join(n.upper() for n in self.opponent_names) or "NONE"
-        self.font.draw(s, f"RIVALS: {rivals}   CUSTOMERS: SEED {self.seed}", (192, L.HINT_Y + 4), PAL["dim"], align="center")
+        extra = "   RUSH: HIDDEN" if self.hidden else ""
+        self.font.draw(s, f"RIVALS: {rivals}   CUSTOMERS: SEED {self.seed}{extra}", (192, L.HINT_Y + 4), PAL["dim"],
+                       align="center")
 
     def _draw_help(self):
         s = self.low
@@ -924,6 +967,10 @@ class Game:
             note, ncol = "ARCADE MODE: REAL TIME, NOT A 1:1 COMPARISON", PAL["orange"]
         else:
             note, ncol = f"SEED {self.seed}", PAL["grey"]
+        if self.hidden:
+            r0, r1 = self.sim.env._rush
+            clock = lambda tick: f"{8 + int(tick * self.dt_s) // 3600}:{int(tick * self.dt_s) % 3600 // 60:02d}"  # noqa: E731
+            note = f"THE RUSH WAS {clock(r0)} TO {clock(r1)}.  " + note.split(":")[0]
         self.font.draw(s, note, (192, 160), ncol, align="center")
         if self.saved_path is not None:
             self.font.draw(s, f"SAVED: RESULTS/HUMAN/{self.saved_path.name.upper()}", (192, 170), PAL["dim"], align="center")
@@ -1011,6 +1058,29 @@ class Game:
         pygame.quit()
 
 
+def config_from_args(args):
+    """Config for the shift: --rush, --minutes (rush window and hidden range are scaled) and --hidden."""
+    overrides = {}
+    if args.rush is not None:
+        overrides["demand.rush_rate_per_min"] = args.rush
+    base = load_config(args.config)
+    full = base["time"]["episode_minutes"]
+    minutes = args.minutes if args.minutes is not None else full
+    start, end = base["demand"]["rush_window_min"]
+    hidden_range = base["demand"].get("rush_start_range_min")
+    if args.hidden and hidden_range is None:
+        hidden_range = [full / 6, full / 2]                 # minute 10 to 30 of a 60-minute shift
+    if args.minutes is not None:
+        start, end = int(round(start * minutes / full)), int(round(end * minutes / full))
+        overrides["time.episode_minutes"] = minutes
+        overrides["demand.rush_window_min"] = [start, end]
+    if hidden_range is not None:
+        lo = int(round(hidden_range[0] * minutes / full))
+        hi = min(int(round(hidden_range[1] * minutes / full)), minutes - (end - start))
+        overrides["demand.rush_start_range_min"] = [min(lo, hi), hi]
+    return load_config(args.config, overrides or None)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Robo Barista: run the café yourself and compare with the project's policies.")
     parser.add_argument("--config", default=str(REPO / "configs" / "default.yaml"))
@@ -1020,22 +1090,14 @@ def main(argv=None):
                         help=f"rival policies (default: {' '.join(DEFAULT_OPPONENTS)})")
     parser.add_argument("--watch", default=None, metavar="POLICY", help="watch a policy play instead of playing")
     parser.add_argument("--rush", type=float, default=None, help="override demand.rush_rate_per_min")
+    parser.add_argument("--hidden", action="store_true",
+                        help="hidden rush: its start is random (minute 10 to 30 of a 60-minute shift) and not shown")
     parser.add_argument("--minutes", type=int, default=None, help="shorter shift; the rush window is scaled")
     parser.add_argument("--scale", type=int, default=None, help="window zoom (default: fit the screen)")
     parser.add_argument("--no-save", action="store_true", help="do not write results/human/*.csv")
     args = parser.parse_args(argv)
 
-    overrides = {}
-    if args.rush is not None:
-        overrides["demand.rush_rate_per_min"] = args.rush
-    if args.minutes is not None:
-        base = load_config(args.config)
-        full = base["time"]["episode_minutes"]
-        start, end = base["demand"]["rush_window_min"]
-        overrides["time.episode_minutes"] = args.minutes
-        overrides["demand.rush_window_min"] = [int(round(start * args.minutes / full)),
-                                               int(round(end * args.minutes / full))]
-    config = load_config(args.config, overrides or None)
+    config = config_from_args(args)
 
     game = Game(config, seed=args.seed, mode=args.mode or "fair", opponents=args.opponents,
                 watch=args.watch, scale=args.scale, save=not args.no_save)
