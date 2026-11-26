@@ -21,7 +21,7 @@ def obs_dim(config):
     """Length of the observation vector."""
     return (
         config["cafe"]["n_max_orders"] * SLOT_FEATURES
-        + 2 * len(DISPENSER)
+        + 2 * (len(DISPENSER) + config["cafe"]["n_coffee_machines"] - 1)
         + config["cafe"]["shot_buffer_max"]
         + 3
     )
@@ -64,8 +64,7 @@ def encode(env):
         else:
             v.append(0.0)
 
-    coffee = env.dispensers[DISPENSER["COFFEE"]]
-    v.append(1.0 if coffee.occupant == "SHOT" else 0.0)
+    v.append(1.0 if any(d.occupant == "SHOT" for d in env.dispensers) else 0.0)
     v.append(min(t / env.T_END, 1.5))
     if t < env.T_END:
         d = env.config["derived"]

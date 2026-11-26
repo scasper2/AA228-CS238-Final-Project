@@ -7,7 +7,6 @@ GcMu is also the default rollout policy for MCTS, so keep it fast.
 
 from barista.policies.base import Policy
 from barista.utils.seeding import make_rng
-from barista.env.recipes import DISPENSER
 
 
 def advance_actions(env):
@@ -53,9 +52,7 @@ def waiting_count(env):
 
 def shots_in_pipeline(env):
     """Shots on the shelf plus the one being pulled right now."""
-    return len(env.buffer) + (
-        1 if env.dispensers[DISPENSER["COFFEE"]].occupant == "SHOT" else 0
-    )
+    return len(env.buffer) + sum(d.occupant == "SHOT" for d in env.dispensers)
 
 
 class ShotQueue(Policy):

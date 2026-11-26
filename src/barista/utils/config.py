@@ -98,7 +98,13 @@ def load_config(path, overrides: dict = None):
     cafe = config["cafe"]
     for drink_dispenser, ticks in cafe["dispense_ticks"].items():
         check_positive_int(ticks, f"cafe.dispense_ticks.{drink_dispenser}")
-    for key in ["move_ticks", "deliver_ticks", "shot_expiry_ticks"]:
+    for key in [
+        "move_ticks",
+        "deliver_ticks",
+        "shot_expiry_ticks",
+        "n_coffee_machines",
+        "n_arms",
+    ]:
         check_positive_int(cafe[key], f"cafe.{key}")
 
     # 3) derived values
@@ -116,8 +122,7 @@ def load_config(path, overrides: dict = None):
             typ: 1 / (mean * tpm)
             for typ, mean in config["demand"]["patience_mean_min"].items()
         },
-        "n_actions": cafe["n_max_orders"]
-        + 2,  # advance(i) for each slot + pre_shot + wait
+        "n_actions": cafe["n_max_orders"] + 2,
         "reward_scale": 1 / config["reward"]["c_abandon"],
         "rush_start_ticks": (
             None

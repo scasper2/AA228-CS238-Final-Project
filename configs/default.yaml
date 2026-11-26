@@ -12,6 +12,8 @@ cafe:
   move_ticks: 1
   deliver_ticks: 1
   dispense_noise: false
+  n_coffee_machines: 1
+  n_arms: 1
 
 demand:
   base_rate_per_min: 0.8

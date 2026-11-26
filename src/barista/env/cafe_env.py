@@ -68,6 +68,12 @@ class CafeEnv:
         self.PRE_SHOT = self.N_MAX
         self.WAIT = self.N_MAX + 1
         self.n_actions = self.N_MAX + 2
+        n = config["cafe"]["n_coffee_machines"]
+        self.units = list(DISPENSER) + [f"COFFEE{i}" for i in range(2, n + 1)]
+        self.unit_idx = {name: position for position, name in enumerate(self.units)}
+        self.unit_kind = {
+            name: "".join(c for c in name if c.isupper()) for name in self.units
+        }
 
     def reset(self, seed):
         rng = make_rng(seed)
@@ -76,7 +82,7 @@ class CafeEnv:
         self.arrivals = {arr.tick: arr for arr in stream}
         self.t = 0
         self.orders = []
-        self.dispensers = [DispenserState() for _ in DISPENSER]
+        self.dispensers = [DispenserState() for _ in self.units]
         self.arm_free_at = 0
         self.buffer = ShotBuffer()
         self.next_id = 0
@@ -109,7 +115,7 @@ class CafeEnv:
         if action == self.WAIT:
             return
         if action == self.PRE_SHOT:
-            coffee = self.dispensers[DISPENSER["COFFEE"]]
+            coffee = self.dispensers[self.unit_idx[self._free_unit("COFFEE")]]
             coffee.occupant = "SHOT"
             coffee.busy_until = (
                 t + self.MOVE + self.dispense[DISPENSER["COFFEE"]] + self.MOVE
@@ -136,7 +142,7 @@ class CafeEnv:
             return
 
         if order.next_target() == "deliver":
-            self.dispensers[DISPENSER[order.location]] = DispenserState()
+            self.dispensers[self.unit_idx[order.location]] = DispenserState()
             self._start_delivery(order, t + self.DELIVER)
             return
 
@@ -144,12 +150,13 @@ class CafeEnv:
 
     def _place(self, order, step):
         if order.in_dispenser():
-            self.dispensers[DISPENSER[order.location]] = DispenserState()
-        name = RECIPES[order.drink][step]
-        m = DISPENSER[name]
-        ready = self.t + self.MOVE + self.dispense[m]
+            self.dispensers[self.unit_idx[order.location]] = DispenserState()
+        kind = RECIPES[order.drink][step]
+        unit = self._free_unit(kind)
+        m = self.unit_idx[unit]
+        ready = self.t + self.MOVE + self.dispense[DISPENSER[kind]]
         self.dispensers[m] = DispenserState(busy_until=ready, occupant=order.order_id)
-        order.step, order.location, order.ready_at = step, name, ready
+        order.step, order.location, order.ready_at = step, unit, ready
         self.arm_free_at = self.t + self.MOVE
 
     def _start_delivery(self, order, done_at):
@@ -159,7 +166,7 @@ class CafeEnv:
 
     def _shot_usable(self, order):
         recipe = RECIPES[order.drink]
-        return len(recipe) == 1 or self.dispensers[DISPENSER[recipe[1]]].free()
+        return len(recipe) == 1 or self._free_unit(recipe[1]) is not None
 
     def _tick(self):
         rw = self.config["reward"]
@@ -181,10 +188,10 @@ class CafeEnv:
                 )
                 r += rw["R0"]
 
-        coffee = self.dispensers[DISPENSER["COFFEE"]]
-        if coffee.occupant == "SHOT" and self.t >= coffee.busy_until:
-            self.buffer.add(self.t)
-            self.dispensers[DISPENSER["COFFEE"]] = DispenserState()
+        for m, d in enumerate(self.dispensers):
+            if d.occupant == "SHOT" and self.t >= d.busy_until:
+                self.buffer.add(self.t)
+                self.dispensers[m] = DispenserState()
         expired = self.buffer.expire(self.t, self.TAU)
         for _ in range(expired):
             self.events.append(
@@ -226,19 +233,20 @@ class CafeEnv:
                 and len(self.buffer) > 0
                 and self._shot_usable(order)
             )
-            return shot or self.dispensers[DISPENSER[recipe[0]]].free()
+            return shot or self._free_unit(recipe[0]) is not None
         if not order.step_done(self.t):
             return False
         nxt = order.next_target()
-        return nxt == "deliver" or self.dispensers[DISPENSER[nxt]].free()
+        return nxt == "deliver" or self._free_unit(nxt) is not None
 
     def valid_actions(self):
         if self.t < self.arm_free_at:
             return [self.WAIT]
         acts = [i for i in range(self.N_MAX) if self._advance_ok(i)]
+        brewing = sum(d.occupant == "SHOT" for d in self.dispensers)
         if (
-            self.dispensers[DISPENSER["COFFEE"]].free()
-            and len(self.buffer) < self.B_MAX
+            self._free_unit("COFFEE") is not None
+            and len(self.buffer) + brewing < self.B_MAX
         ):
             acts.append(self.PRE_SHOT)
         acts.append(self.WAIT)
@@ -280,3 +288,12 @@ class CafeEnv:
         self._rush = rush
         future = generate_episode(rng, self.config, t_start=self.t + 1, rush=rush)
         self.arrivals = {arr.tick: arr for arr in future}
+
+    def _free_unit(self, kind):
+        for name in self.units:
+            if (
+                self.unit_kind[name] == kind
+                and self.dispensers[self.unit_idx[name]].free()
+            ):
+                return name
+        return None
