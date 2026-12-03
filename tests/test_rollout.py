@@ -103,3 +103,99 @@ def test_value_uses_the_same_future_for_the_same_seed(cfg):
     policy.reset()
     action = env.valid_actions()[0]
     assert policy.value(env, action, 123) == policy.value(env, action, 123)
+
+
+# ---------------------------------------------------------------- ablations: rollout_shot / rollout_order
+TWO = Path(__file__).parents[1] / "configs" / "two_machines.yaml"
+ABLATIONS = {"rollout_shot": "shot", "rollout_order": "order"}
+
+
+@pytest.fixture(scope="module")
+def two():
+    """Two coffee machines, short shift, small budget, a test that is easy to pass (so deviations happen)."""
+    return load_config(TWO, {**SMALL, "rollout.z": 1.0})
+
+
+def kind(env, action):
+    if action == env.WAIT:
+        return "wait"
+    return "shot" if action == env.PRE_SHOT else "order"
+
+
+def deviations(cfg, name, seed):
+    """Play one shift; return the kinds of all actions that differ from the base rule's choice."""
+    env = CafeEnv(cfg)
+    env.reset(seed)
+    policy = make_policy(name, cfg)
+    policy.reset()
+    out = []
+    while not env.done():
+        action, base = policy.act(env), policy.base.act(env)
+        assert action in env.valid_actions()
+        if action != base:
+            out.append(kind(env, action))
+        env.step(action)
+    return out
+
+
+@pytest.mark.parametrize("name", ABLATIONS)
+def test_ablations_are_registered(two, name):
+    policy = make_policy(name, two)
+    assert isinstance(policy, RolloutPolicy) and policy.name == name and policy.deviate == ABLATIONS[name]
+    assert make_policy("rollout", two).deviate == "all"
+
+
+@pytest.mark.parametrize("name", ABLATIONS)
+def test_an_ablation_only_deviates_in_its_own_way(two, name):
+    found = []
+    for seed in (1000, 1001, 1002):
+        found += deviations(two, name, seed)
+    assert found, "no deviation at all: the test would be empty"
+    assert set(found) == {ABLATIONS[name]}
+
+
+def test_the_full_rollout_uses_both_kinds_of_deviation(two):
+    found = []
+    for seed in (1000, 1001, 1002):
+        found += deviations(two, "rollout", seed)
+    assert {"shot", "order"} <= set(found)
+
+
+@pytest.mark.parametrize("name", ABLATIONS)
+def test_ablations_equal_the_base_policy_with_an_impossible_threshold(name):
+    strict = load_config(TWO, {**SMALL, "rollout.z": 1e12})
+    rollout = run_episode(CafeEnv(strict), make_policy(name, strict), 1003)
+    base = run_episode(CafeEnv(strict), make_policy(strict["rollout"]["base"], strict), 1003)
+    assert rollout == base
+
+
+@pytest.mark.parametrize("name", ABLATIONS)
+def test_ablations_are_reproducible(two, name):
+    assert run_episode(CafeEnv(two), make_policy(name, two), 1002) == run_episode(CafeEnv(two), make_policy(name, two), 1002)
+
+
+def test_may_deviate_sorts_the_actions(two):
+    env = CafeEnv(two)
+    env.reset(1000)
+    full, shot, order = (make_policy(n, two) for n in ("rollout", "rollout_shot", "rollout_order"))
+    for action in range(env.n_actions):
+        assert full.may_deviate(env, action)
+        assert shot.may_deviate(env, action) == (action == env.PRE_SHOT)
+        assert order.may_deviate(env, action) == (action < env.N_MAX)
+
+
+def test_no_candidate_means_base_action_and_no_random_numbers_used(two):
+    # Shot shelf spoken for, so pre_shot is not valid: the shot-only rollout has nothing to compare.
+    env = CafeEnv(two)
+    env.reset(1000)
+    env.arrivals = {}
+    while env.PRE_SHOT in env.valid_actions():
+        env.step(env.PRE_SHOT)
+    while len(env.valid_actions()) < 2 and not env.done():       # wait for a real decision without a shot option
+        env.step(env.WAIT)
+    policy = make_policy("rollout_shot", two)
+    policy.reset()
+    before = policy.rng.bit_generator.state
+    if env.PRE_SHOT not in env.valid_actions():
+        assert policy.act(env) == policy.base.act(env)
+        assert policy.rng.bit_generator.state == before

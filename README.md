@@ -54,17 +54,18 @@ Last updated Nov 25. Open work is in [TODO.md](TODO.md).
 | `env/observation.py` | S | done + tests: observation vector and action mask for DQN |
 | `policies/base.py` | J | done (`Policy`, `make_policy`) |
 | `policies/heuristics.py` | S | done + tests: Random, FIFO, GcMu, ShotQueue, AlwaysK, RushK, BeliefK |
-| `policies/rollout.py` | S | done + tests: scenario rollout on top of a base rule |
+| `policies/rollout.py` | S | done + tests: scenario rollout on top of a base rule; ablations `rollout_shot`, `rollout_order` |
 | `policies/mcts.py` | S | done + tests (mechanics); **not evaluated on the evaluation seeds yet** |
 | `policies/dqn/`, `scripts/train_dqn.py` | S | done + tests; trained for one machine (fixed and hidden rush); two machines in training |
 | `evaluation/runner.py`, `evaluation/metrics.py`, `scripts/run_baselines.py` | S | done + tests |
 | `game/`, `scripts/play.py` | S | done + tests (AI-generated, see `game/README.md`); also two machines and hidden rush |
 | several arms (`cafe.n_arms`) | S | **config key exists, the env still has one arm** |
-| `scripts/run_mcts.py`, `evaluate_all.py`, `sweep_load.py`, `evaluation/plots.py` | — | stubs |
+| `scripts/evaluate_all.py` | S | done + tests: any policies on a seed range, one CSV per call, planning time, `--merge` |
+| `scripts/run_mcts.py`, `sweep_load.py`, `evaluation/plots.py` | — | stubs |
 | env tests `test_env_single_order.py`, `test_valid_actions.py`, `test_clone_and_seeding.py` | J | stubs |
 | `env/belief.py`, `tests/test_belief.py` (old patience belief, unused) | — | to delete |
 
-`python -m pytest -q`: 319 tests (the 5 DQN tests are skipped where PyTorch is missing).
+`python -m pytest -q`: 335 tests (the 5 DQN tests are skipped where PyTorch is missing).
 
 ## Structure
 
@@ -106,11 +107,16 @@ python scripts/run_baselines.py --config configs/two_machines.yaml     # same wi
 python scripts/train_dqn.py --steps 1500000                            # -> results/dqn/best.pt
 python scripts/train_dqn.py --steps 1500000 --hidden --name dqn_hidden # hidden rush
 python scripts/train_dqn.py --config configs/two_machines.yaml --steps 1500000   # -> results/dqn_two/
+python scripts/evaluate_all.py --config configs/two_machines.yaml --name two_main --policies rollout mcts --seeds 1030 1100
+python scripts/evaluate_all.py --name two_main --merge                 # tables for everything in results/two_main/
 python scripts/play.py                                                 # the game
 python scripts/play.py --config configs/two_machines.yaml --hidden     # the game: two machines, hidden rush
 ```
 
-Any set of policies on the same customers, with paired differences (the way to reproduce the tables below). Overrides use dotted keys; the hidden rush is one override:
+`evaluate_all.py` writes every finished shift at once, so several terminals can share one experiment
+(`--name`) with different seed ranges or policies; `--merge` keeps the seeds every policy has, and
+`--hidden` switches the hidden rush on. Older tables were made with the snippet below (any set of
+policies on the same customers, with paired differences). Overrides use dotted keys; the hidden rush is one override:
 
 ```python
 from barista.utils.config import load_config
@@ -127,7 +133,38 @@ print(summary(df)); print(paired_difference(df, "fifo"))
 `dqn` loads the checkpoint named in `dqn.checkpoint`; a network only fits the café it was trained on
 (the observation has 67 numbers with one coffee machine, 69 with two).
 
-## Results so far
+## Main result: two coffee machines, fresh test shifts
+
+`configs/two_machines.yaml`, rush window known, seeds 1030–1099. No planner had seen these seeds and
+nothing was tuned on them (the first look at the rollout used seeds 1000–1029; rules were tuned on
+2000–2059). `results/two_main/`, made with `scripts/evaluate_all.py`. Differences to RushK, paired,
+± 95% CI; all 70 seeds for every policy.
+
+| Policy | Score | vs. RushK | Wins | Rejected orders per shift | Wasted shots | Planning time per decision |
+|---|---|---|---|---|---|---|
+| Rollout (base RushK) | 7311 | **+1123 ± 197** | 89% | 7.8 | 1.6 | 189 ms |
+| Rollout, order deviations only (`rollout_order`) | 7294 | **+1106 ± 194** | 96% | 7.9 | 0.4 | 32 ms |
+| Rollout, shot deviations only (`rollout_shot`) | 6754 | +566 ± 143 | 79% | 8.7 | 1.1 | 109 ms |
+| RushK | 6187 | – | – | 9.6 | 0.3 | – |
+| DQN | 5625 | −563 ± 243 | 30% | 9.1 | 10.4 | 0.2 ms |
+| AlwaysK | 5489 | −699 ± 161 | 14% | 9.4 | 11.2 | – |
+| FIFO | 5172 | −1015 ± 182 | 7% | 11.2 | 0 | – |
+| MCTS (300 iterations, RushK rollouts) | 4845 | −1343 ± 247 | 6% | 10.2 | 9.9 | 827 ms |
+
+- **The rollout's lead holds on unseen shifts** (first look, seeds 1000–1029: +1083 ± 366).
+- **It comes from the order of service.** Against the full rollout, `rollout_order` is −17 ± 124 and
+  `rollout_shot` is −557 ± 168. Letting the rollout only choose *which order to advance* gives the
+  whole gain, with almost no extra wasted shots and a sixth of the planning time. Better-timed shots
+  alone are worth about half as much and add nothing on top: both relieve the same congestion.
+- **A hand-written version of the same idea gets part of it.** "Start the oldest order whose second
+  station is free" on top of RushK: +432 ± 192 on validation seeds 2000–2059 (scratch run, not in the
+  repo). The rollout knows better *when* to reorder.
+- **MCTS** has about four to eight times the rollout's planning time per decision and ends below FIFO.
+  On five validation shifts run alone (`results/two_budget/`): 770 ms against 100 ms per decision.
+  The times in the table are from seven processes sharing the laptop, so read them as ratios.
+- **DQN** is again close to AlwaysK: it stocks shots all the time (10 wasted per shift).
+
+## Earlier results
 
 Score = 100 × undiscounted reward per shift, 100 evaluation seeds (1000–1099) unless noted, ± 95% CI.
 Differences are paired on the same customer streams.
@@ -166,16 +203,17 @@ the customers, similar to 6.5% with one machine), difference to FIFO:
 | DQN (1.5M steps, one training seed) | +366 ± 224; vs. AlwaysK +70 ± 205 | +151 ± 211; vs. AlwaysK −165 ± 185 |
 | MCTS vs. RushK (30 seeds, 300 iterations, RushK rollouts) | −1129 ± 306 (wins 1 of 30) | open |
 
-What this says so far:
+What these earlier runs say:
 
 - **One machine:** the order of service is not a lever (FIFO ≈ GcMu); stocking shots at the right
   time is; a rule that knows or infers the rush captures that value; rollout only matches its base
   rule and DQN stays below FIFO.
-- **Two machines:** rollout beats the best rule by about 1000 points in both scenarios. It deviates
-  from RushK in only about 2% of its decisions (43 of 2043 on seeds 1000–1003): it pulls a shot at an
-  idle café outside the rush, and during the rush it sometimes starts a younger order than the oldest.
-  Re-tuning RushK (k, lead) on validation seeds gains at most about 60 points, so the gap is not a
-  badly tuned baseline.
+- **Two machines:** rollout beats the best rule by about 1000 points in both scenarios (confirmed
+  above for the known window; the hidden rush is still on 30 seeds). It deviates from RushK in only
+  about 2% of its decisions (43 of 2043 on seeds 1000–1003): it pulls a shot at an idle café outside
+  the rush, and during the rush it sometimes starts a younger order than the oldest. Re-tuning RushK
+  (k, lead) on validation seeds gains at most about 60 points, so the gap is not a badly tuned
+  baseline.
 - **DQN with two machines** is indistinguishable from AlwaysK in both scenarios (7 to 10 wasted shots
   per shift): it learned to stock, not when to stock. With the known window it beats FIFO, with the
   hidden rush it does not (+151 ± 211).

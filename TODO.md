@@ -1,15 +1,19 @@
 # TODO
 
 **Legend:** `[S]` Simon, `[J]` Joshua, `[S+J]` both.
-**Run tests:** `python -m pytest -q` with the project's `.venv` active (319 tests; the 5 DQN tests need PyTorch).
+**Run tests:** `python -m pytest -q` with the project's `.venv` active (335 tests; the 5 DQN tests need PyTorch).
 Background, commands and all results so far: `README.md`.
 
 ---
 
 ## Now
 
-- [ ] `[S]` Distil the rollout into a rule for two machines: one shot at an idle café outside the rush, and
-  skip orders whose second dispenser is taken; measure how much of the +1083 over RushK it recovers
+- [ ] `[S]` Robustness: the same comparison with the hidden rush (`--hidden`, base BeliefK), on seeds 1030–1099
+- [ ] `[S+J]` Decide whether the order rule ("start the oldest order whose second station is free") goes
+  into `heuristics.py` as a baseline; in a scratch run it gave +432 ± 192 over RushK on seeds 2000–2059,
+  the order-only rollout gives +1106 ± 194
+- [ ] `[S]` Optional speed-up (after all runs of one experiment are done): `reseed` only up to the rollout
+  horizon and a `clone` that copies only the mutable state; profile: 45% + 30% of the rollout's time
 - [ ] `[S]` Several arms (`cafe.n_arms`, README "Several arms (planned)"), then tests for it
 - [ ] `[S+J]` Check the exact deadline of the final report and whether the status update was submitted
 
@@ -31,7 +35,7 @@ Background, commands and all results so far: `README.md`.
 
 ## For the final report
 
-- [ ] `scripts/evaluate_all.py`: every policy, both scenarios, both cafés, 100 seeds, paired differences
+- [ ] Figure for the main result (README, "Main result"): score difference to RushK with CI per policy
 - [ ] Reproduce with repo code what was only computed in scratch runs, or leave it out: clairvoyant upper
   bound, known-window oracle in the hidden scenario (+672 ± 87 vs. FIFO), why noisy planners over-pull
   (pre-pulling at an idle café is worse on average but better in 63% of the sampled futures), saturated
@@ -64,6 +68,10 @@ Background, commands and all results so far: `README.md`.
   belief-based `reseed` and observation, `BeliefK` (tuned on validation seeds)
 - [x] `[S]` Two machines: rollout vs. RushK +1083 ± 366, vs. BeliefK (hidden) +990 ± 304 (30 seeds each);
   DQN +366 ± 224 vs. FIFO (known window) and +151 ± 211 (hidden), equal to AlwaysK in both
+- [x] `[S]` `scripts/evaluate_all.py` (seed ranges, planning time, `--merge`) and the rollout ablations
+  `rollout_shot` / `rollout_order`, with tests
+- [x] `[S]` Main run, two machines, seeds 1030–1099 (70 shifts): rollout +1123 ± 197 over RushK, order-only
+  +1106 ± 194, shot-only +566 ± 143, DQN −563 ± 243, MCTS −1343 ± 247
 - [x] `[S]` Two machines: MCTS vs. RushK −1129 ± 306 (30 seeds)
 - [x] Game: several coffee machines (every unit is a station) and hidden rush (`--hidden`, shows the belief)
 - [x] `[S]` Several coffee machines (`cafe.n_coffee_machines`, `configs/two_machines.yaml`,

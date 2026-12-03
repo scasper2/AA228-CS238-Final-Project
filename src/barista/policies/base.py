@@ -29,6 +29,8 @@ POLICIES = {
     "rushk": ("barista.policies.heuristics", "RushK"),
     "rollout": ("barista.policies.rollout", "RolloutPolicy"),
     "beliefk": ("barista.policies.heuristics", "BeliefK"),
+    "rollout_shot": ("barista.policies.rollout", "RolloutShot"),
+    "rollout_order": ("barista.policies.rollout", "RolloutOrder"),
 }
 
 

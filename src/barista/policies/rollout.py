@@ -6,6 +6,7 @@ from barista.utils.seeding import make_rng, new_seed
 
 class RolloutPolicy(Policy):
     name = "rollout"
+    deviate = "all"  # all | shot | order
 
     def __init__(self, config):
         super().__init__(config)
@@ -37,16 +38,33 @@ class RolloutPolicy(Policy):
         b = self.base.act(env)
         if len(A) == 1:
             return A[0]
-
+        C = [a for a in A if a != b and self.may_deviate(env, a)]
+        if not C:
+            return b
         seeds = [new_seed(self.rng) for _ in range(self.K)]
-        v = {a: np.array([self.value(env, a, s) for s in seeds]) for a in A}
+        v = {a: np.array([self.value(env, a, s) for s in seeds]) for a in C + [b]}
 
         best, gain = b, 0.0
-        for a in A:
-            if a == b:
-                continue
+        for a in C:
             d = v[a] - v[b]
             se = d.std(ddof=1) / np.sqrt(self.K) + 1e-9
             if d.mean() > self.z * se and d.mean() > gain:
                 best, gain = a, d.mean()
         return best
+
+    def may_deviate(self, env, a):
+        if self.deviate == "shot":
+            return a == env.PRE_SHOT
+        if self.deviate == "order":
+            return a < env.N_MAX
+        return True
+
+
+class RolloutShot(RolloutPolicy):
+    name = "rollout_shot"
+    deviate = "shot"
+
+
+class RolloutOrder(RolloutPolicy):
+    name = "rollout_order"
+    deviate = "order"
