@@ -1,1 +1,2 @@
-"""Café simulator: state, dynamics, demand model, beliefs, and observation encoding."""
+"""Café simulator: state, dynamics, demand model, rush belief and observation encoding."""
+

@@ -1,12 +1,15 @@
 """
 Observation encoding for learning agents (DQN) and the action mask.
 
-Fixed-length float vector; slots sorted by arrival:
-  per slot (N_MAX): occupied, drink one-hot(4), steps_done/len(recipe),
-                    current_step_done, wait/W_NORM, belief_impatient
-  global:           dispenser remaining time max(0, busy_until - t) [4] / max, occupied flag [4],
-                    len(buffer)/B_MAX,
-                    oldest_shot_age/TAU, t/T_END, lam(t)/lam_max
+Fixed-length float32 vector; order slots sorted by arrival (slot i = action advance(i)):
+  per slot (N_MAX x 9): occupied, drink one-hot (4), cup in a dispenser, step / len(recipe),
+                        remaining time of the current step / scale, wait / 6 min (capped at 1.5)
+  per unit (x 2):       occupied, remaining time / scale     (scale = longest dispense + 2 * MOVE)
+  per shelf place:      freshness of the shot, 1 - age / TAU (0 if empty)
+  global (3):           a shot is brewing, t / T_END (capped at 1.5),
+                        expected arrival rate under env.belief / rush rate (0 after T_END)
+
+Length: 67 with one coffee machine, 69 with two (two numbers per extra machine).
 """
 
 import numpy as np

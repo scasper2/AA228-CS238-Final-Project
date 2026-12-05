@@ -1,27 +1,29 @@
 """
 Plain data containers used by CafeEnv. No dynamics here: the env changes these objects,
-policies only read them (never the _-prefixed hidden fields).
+policies only read them.
 
-Order (one customer's "ticket")
-  fields:  order_id, drink, arrival (tick), belief P(impatient), _ptype, _patience (hidden),
-           step      = index of the recipe step the cup is CURRENTLY in (0 while in the queue),
-           location  = None (queue, no cup yet) or the dispenser name the cup stands in,
-           ready_at  = absolute tick when the CURRENT dispenser finishes
+Order (one customer's ticket)
+  fields:  order_id, drink, arrival (tick),
+           belief, _ptype, _patience = legacy fields of the old patience model, unused,
+           step      = index of the recipe step the cup is currently in (0 while in the queue),
+           location  = None (in the queue or being delivered) or the name of the unit the cup stands in,
+           ready_at  = absolute tick when the current dispenser finishes
                        (= tick the cup was placed + MOVE + dispense time; reset on every move)
-  methods: wait(t), in_dispenser(), step_done(t), next_target() -> dispenser name | "deliver",
+  methods: wait(t), in_dispenser(), step_done(t), next_target() -> dispenser kind | "deliver",
            remaining_time(t, timings) = pure processing time left (ignores queues, >= DELIVER)
 
 DispenserState
-  fields:  occupant   = None | order_id (cup inside) | "SHOT" (pre-pulled shot in progress)
+  fields:  occupant   = None | order_id (cup inside) | "SHOT" (shot being pulled)
            busy_until = absolute tick when the current content is done
-                        (for a cup: always equal to that order's ready_at)
-  methods: free() = occupant is None   (independent of t: a finished cup still blocks!)
-  The env releases a "SHOT" automatically in tick() once t >= busy_until (shot -> ShotBuffer).
+                        (for a cup: equal to that order's ready_at)
+  methods: free() = occupant is None   (independent of t: a finished cup still blocks)
+  The env releases a "SHOT" by itself once t >= busy_until (the shot goes to the ShotBuffer).
 
-ShotBuffer
-  created = list of ticks at which shots were FINISHED (expiry clock starts then)
+ShotBuffer (the shelf)
+  created = ticks at which the shots were finished (the expiry clock starts then)
   methods: add(t), pop_oldest(), expire(t, tau) -> number discarded, __len__()
 """
+
 from dataclasses import dataclass
 from collections import deque
 from barista.env.recipes import RECIPES, remaining_time_drink

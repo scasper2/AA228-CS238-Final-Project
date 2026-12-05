@@ -1,5 +1,8 @@
 """
 Common policy interface so the evaluation runner treats all policies the same.
+
+Policy: name, reset() at the start of every episode, act(env) -> action index.
+make_policy(name, config) looks the class up in POLICIES and imports it lazily (no circular imports).
 """
 
 import importlib

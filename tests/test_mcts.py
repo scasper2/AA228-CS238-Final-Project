@@ -4,6 +4,7 @@ Tests for barista.policies.mcts.MCTSPolicy (open-loop UCT).
 They check the mechanics with a tiny search budget, not the quality of the plan: valid actions,
 reproducibility, no side effects on the real env, and no knowledge of the real future.
 """
+
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,12 @@ from barista.policies.mcts import MCTSPolicy
 from barista.utils.config import load_config
 
 DEFAULT = Path(__file__).parents[1] / "configs" / "default.yaml"
-SMALL = {"time.episode_minutes": 10, "demand.rush_window_min": [3, 7], "mcts.n_iter": 12, "mcts.depth": 8}
+SMALL = {
+    "time.episode_minutes": 10,
+    "demand.rush_window_min": [3, 7],
+    "mcts.n_iter": 12,
+    "mcts.horizon_ticks": 8,
+}
 
 
 @pytest.fixture(scope="module")
@@ -32,14 +38,21 @@ def env_with_first_customer(cfg, seed=1000):
 
 
 def snapshot(env):
-    return (env.t, env.arm_free_at, repr(env.orders), repr(env.dispensers), list(env.buffer.created),
-            dict(env.arrivals), list(env.events))
+    return (
+        env.t,
+        env.arm_free_at,
+        repr(env.orders),
+        repr(env.dispensers),
+        list(env.buffer.created),
+        dict(env.arrivals),
+        list(env.events),
+    )
 
 
 def test_mcts_is_registered(cfg):
     policy = make_policy("mcts", cfg)
     assert isinstance(policy, MCTSPolicy) and policy.name == "mcts"
-    assert policy.n_iter == 12 and policy.depth == 8
+    assert policy.n_iter == 12 and policy.horizon == 8
 
 
 def test_mcts_plays_a_whole_shift_with_valid_actions(cfg):
@@ -83,7 +96,7 @@ def test_mcts_does_not_know_the_real_future(cfg):
 
 def test_single_valid_action_is_returned(cfg):
     env = env_with_first_customer(cfg)
-    env.arm_free_at = env.t + 5                 # arm busy: only WAIT is valid
+    env.arm_free_at = env.t + 5  # arm busy: only WAIT is valid
     assert env.valid_actions() == [env.WAIT]
     policy = make_policy("mcts", cfg)
     policy.reset()

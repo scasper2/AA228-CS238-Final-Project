@@ -34,10 +34,10 @@ reward:
 
 mcts:
   n_iter: 300
-  depth: 25
+  horizon_ticks: 36
   c: 1.0
-  root_sampling: true
   rollout: rushk
+  scenarios: 16
 
 dqn:
   total_steps: 500000

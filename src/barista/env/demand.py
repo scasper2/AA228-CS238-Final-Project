@@ -1,52 +1,35 @@
 """
-Stochastic demand model: who arrives when, what they order, and how patient they are.
+Stochastic demand model: who arrives when and what they order.
 
-Everything here is EXOGENOUS: it never depends on the policy's actions. The env calls
-generate_episode once in reset() (and again from the current tick in reseed() for MCTS),
-always with the exogenous stream from seeding.spawn_rngs(seed, 2)[0].
+Everything here is exogenous: it never depends on the policy's actions. The env calls
+generate_episode once in reset() and again in reseed() for the ticks after the current one
+(rollout, MCTS). All numbers come from the config, never hard-coded.
 
-All numbers come from config["derived"] (see utils/config.py), never hard-coded.
-
-Arrival (NamedTuple or frozen dataclass)
+Arrival (NamedTuple)
     tick      int   arrival tick
     drink     str   one of recipes.DRINKS
-    ptype     str   "patient" | "impatient"   (HIDDEN: the env stores it as order._ptype)
-    patience  int   ticks the customer is willing to wait (HIDDEN: order._patience)
+    ptype     str   legacy field of the old patience model; sampled but not used by the env
+    patience  int   legacy field, not used by the env
 
-arrival_prob(t, config) -> float
-    p_arrival_rush if rush_ticks[0] <= t < rush_ticks[1] else p_arrival_base
-
+arrival_prob(t, config, rush=None) -> float
+    p_arrival_rush inside the rush window, else p_arrival_base; rush defaults to derived["rush_ticks"]
 drink_probs(config) -> np.ndarray
-    [drink_mix[d] for d in DRINKS]  (ordered by DRINKS, never by YAML key order)
-
+    drink mix in the order of DRINKS (never YAML key order)
 sample_drink(rng, config) -> str
-    str(rng.choice(DRINKS, p=drink_probs(config)))
+sample_type, sample_patience
+    legacy; still called in generate_episode so that the random stream, and with it every
+    seed's customers, stays the same as in the reported results
+generate_episode(rng, config, t_start=0, rush=None) -> list[Arrival]
+    one Bernoulli draw per tick in [t_start, T_END): at most one arrival per tick, sorted by tick
+sample_rush(rng, config) -> (start, end) in ticks
+    the fixed window, or with demand.rush_start_range_min a start drawn uniformly from that range
 
-sample_type(rng, drink, config) -> str
-    "impatient" with probability prior_impatient[drink], else "patient"
+Conventions:
+    - order ids are assigned by the env when a customer enters the queue
+    - customers never abandon; an arrival that finds the queue full is turned away by the env
 
-sample_patience(rng, ptype, config) -> int
-    int(rng.geometric(hazard[ptype]))   support 1, 2, ...; mean 1/hazard (72 / 24 ticks = 6 / 2 min)
-
-generate_episode(rng, config, t_start=0) -> list[Arrival]
-    for t in range(t_start, T_END):
-        if rng.random() < arrival_prob(t, config):     # at most one arrival per tick
-            drink = sample_drink(...); ptype = sample_type(...); patience = sample_patience(...)
-            append Arrival(t, drink, ptype, patience)
-    returns arrivals sorted by tick (automatically, by construction)
-
-Conventions (the env must follow them):
-    - order ids are assigned by the env when a customer enters the queue (not here)
-    - a customer abandons at tick arrival + patience if not delivered by then
-    - balking (queue full) is decided by the env, not here
-
-Expected numbers with the default config (use them for tests / sanity checks):
-    customers per episode = 15 min * 0.8 + 20 min * 2.0 + 25 min * 0.8 = 72 on average
-    drink shares ~ 0.25 each; impatient share per drink ~ prior_impatient[drink]
-    mean patience ~ 72 ticks (patient), ~ 24 ticks (impatient)
-
-Sanity check to document: the coffee dispenser is the bottleneck (~2.4 orders/min max);
-target utilisation rho ~ 0.8-0.9 during the rush, otherwise all policies look the same.
+Expected customers per shift: default.yaml 15 * 0.8 + 20 * 2.0 + 25 * 0.8 = 72,
+two_machines.yaml 15 * 1.6 + 20 * 3.5 + 25 * 1.6 = 134.
 """
 
 from typing import NamedTuple

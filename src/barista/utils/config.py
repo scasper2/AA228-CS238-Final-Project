@@ -3,30 +3,35 @@ Config loading: one place that turns configs/*.yaml into everything the env need
 
 load_config(path, overrides=None) -> dict
     1. yaml.safe_load the file
-    2. apply overrides, e.g. {"demand.rush_rate_per_min": 3.0}  (dotted keys; used by load sweeps)
-    3. validate (raise ValueError with a clear message)
-    4. add config["derived"] (never edit the raw sections, keep derived values separate)
+    2. apply overrides, e.g. {"demand.rush_rate_per_min": 3.0}  (dotted keys; unknown key -> KeyError)
+    3. validate (ValueError with a clear message)
+    4. add config["derived"] (the raw sections are not edited)
 
-Derived values (defaults in brackets):
-    ticks_per_min    = 60 / dt_seconds                              [12]
-    T_END            = episode_minutes * ticks_per_min              [720]
-    rush_ticks       = rush_window_min * ticks_per_min              [(180, 420)]
-    p_arrival_base   = base_rate_per_min / ticks_per_min            [0.0667]  per-tick Bernoulli
-    p_arrival_rush   = rush_rate_per_min / ticks_per_min            [0.1667]
-    hazard[type]     = 1 / (patience_mean_min[type] * ticks_per_min)  [patient 1/72, impatient 1/24]
-    n_actions        = n_max_orders + 2                              [8]
-    reward_scale     = 1 / c_abandon                                 [0.2]  env multiplies all rewards
-    (obs_dim is NOT derived here: it is defined by observation.py, which owns the encoding)
+Derived values (default.yaml in brackets):
+    ticks_per_min      = 60 / dt_seconds                              [12]
+    T_END              = episode_minutes * ticks_per_min              [720]
+    rush_ticks         = rush_window_min * ticks_per_min              [(180, 420)]
+    rush_length_ticks  = length of the rush window in ticks           [240]
+    rush_start_ticks   = rush_start_range_min in ticks, or None       [None = fixed window]
+    p_arrival_base     = base_rate_per_min / ticks_per_min            [0.0667]  per-tick Bernoulli
+    p_arrival_rush     = rush_rate_per_min / ticks_per_min            [0.1667]
+    n_actions          = n_max_orders + 2                             [8]
+    reward_scale       = 1 / c_abandon                                [0.2]
+    hazard[type]       = 1 / (patience_mean_min[type] * ticks_per_min); legacy, see below
+    (obs_dim is not derived here: observation.py owns the encoding)
 
 Validation:
-    - drink_mix and prior_impatient have exactly the drinks in recipes.DRINKS (catches typos)
+    - drink_mix (and the legacy prior_impatient) have exactly the drinks in recipes.DRINKS
     - drink_mix sums to 1 (tolerance 1e-6)
+    - the rush window, and the range of hidden rush starts, lie inside the episode
+    - dt_seconds divides 60; all tick counts, n_coffee_machines and n_arms are positive integers
     - 0 < p_arrival_* < 1, 0 < hazard < 1
-    - rush window lies inside the episode
-    - all tick counts are positive integers
 
-Tests (tests/test_config.py): the bracketed defaults above; an override changes the derived value
-(rush 3.0 -> p_arrival_rush 0.25); a misspelled drink or a mix that does not sum to 1 raises ValueError.
+Legacy keys:
+    - demand.patience_mean_min, demand.prior_impatient: the env ignores patience, but
+      demand.generate_episode still draws a type and a patience per customer. Do not remove or
+      change them: the draws are part of the random stream, so the customers of a seed could change.
+    - cafe.dispense_noise, cafe.n_arms (the env has one arm), mcts.root_sampling: no effect.
 """
 
 import yaml

@@ -1,1 +1,2 @@
-"""Evaluation harness: common-random-number runs, metrics, and plots."""
+"""Evaluation: common-random-number runs and metrics."""
+

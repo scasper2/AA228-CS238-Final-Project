@@ -1,8 +1,15 @@
 """
-Baseline policies.
+Rule-based policies.
 
+    random     a random valid action
+    fifo       advance the oldest order that can be advanced
+    gcmu       generalized c-mu rule: largest wait / remaining processing time first
+    shotqueue  pull a shot whenever more orders wait without a cup than shots are in the pipeline
+    alwaysk    FIFO; when no order can be advanced, keep k = 2 shots on the shelf or brewing
+    rushk      alwaysk, but shots only from lead_ticks before the known rush window to its end
+    beliefk    alwaysk, but shots only while P(rush within lead_ticks) > threshold (hidden rush)
 
-GcMu is also the default rollout policy for MCTS, so keep it fast.
+RushK is the base rule of the scenario rollout and the rollout policy of MCTS, so keep it fast.
 """
 
 from barista.policies.base import Policy

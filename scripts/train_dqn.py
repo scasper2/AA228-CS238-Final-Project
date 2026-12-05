@@ -1,8 +1,15 @@
 """
-Train the semi-MDP DQN agent.
+Train the semi-MDP Double DQN agent.
 
-Usage idea:  python scripts/train_dqn.py --config configs/default.yaml --steps 500000
-Output:      checkpoints + learning curve in results/dqn/<run_name>/
+    python scripts/train_dqn.py --steps 1500000                                    # -> results/dqn/
+    python scripts/train_dqn.py --config configs/two_machines.yaml --steps 1500000 # -> results/dqn_two/
+    python scripts/train_dqn.py --steps 1500000 --hidden --name dqn_hidden         # hidden rush
+
+Options: --seed (0), --lr (overrides dqn.lr), --name (checkpoint folder results/<name>/),
+--guide <policy> (half of the exploration steps follow that rule instead of a random action).
+
+Output next to dqn.checkpoint: best.pt (best mean score on validation seeds 2000-2009, checked
+every 20 episodes), last.pt and log.csv (episode, step, eps, score, loss, val_score).
 """
 
 import argparse
@@ -105,9 +112,6 @@ def train(config, total_steps, seed=0, guide=None):
 
 
 def main():
-
-    # argparse: --config (Default configs/default.yaml), --steps (Default: config["dqn"]["total_steps"]), --seed (0)
-    # train(load_config(args.config), steps, args.seed)
     parser = argparse.ArgumentParser(description="Run DQN")
     parser.add_argument("--config", default="configs/default.yaml")
     parser.add_argument("--steps", type=int, default=None)

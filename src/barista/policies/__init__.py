@@ -1,1 +1,2 @@
-"""Decision-making policies: heuristic baselines, MCTS, and DQN."""
+"""Policies: heuristic rules, scenario rollout, MCTS and DQN."""
+

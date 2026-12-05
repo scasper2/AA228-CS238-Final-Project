@@ -1,0 +1,2 @@
+policy,seed,delivered,mean_wait_min,p95_wait_min,wait_cost,balk_rate,waste,return,score,decisions,sec_per_decision
+rushk,2000,129,1.1666666666666667,2.0499999999999994,14.656,0.07857142857142857,0,2.129555887035617,5934.4,570,4.708745083853341e-06

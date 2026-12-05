@@ -1,0 +1,197 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{algorithm}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{When Does Lookahead Help? Order Scheduling for a Robotic Barista}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Simon Casper}
+\IEEEauthorblockA{\textit{Department of Mechanical Engineering} \\
+\textit{Stanford University}\\
+Stanford, California\\
+scasper2@stanford.edu}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Joshua Holmberg}
+\IEEEauthorblockA{\textit{Department of Statistics} \\
+\textit{Stanford University}\\
+Stanford, California \\
+joshholm@stanford.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Robotic baristas are entering service, but how such a robot should schedule its work under random demand has received little attention. We model a caf\'e with two coffee machines, a single robot arm, a six-order queue and a known rush window as a semi-Markov decision process. The arm makes two kinds of decisions: which order to advance next, and whether to pull an espresso shot before anyone has ordered it. We ask which of the two benefits most from lookahead. Our baseline is a rule that serves the oldest order first and keeps two shots available from shortly before the rush until it ends. On top of it we build a scenario rollout that evaluates every candidate action on the same sampled futures and departs from the rule only when a paired test shows a clear advantage. On 70 unseen shifts, the rollout improves on the rule by about 1100 points per shift, which corresponds to roughly two fewer rejected customers. Restricting the rollout to order selection keeps almost all of this gain at one sixth of the planning time; restricting it to shot timing keeps about half. Monte Carlo tree search and a deep Q-network both fall short of the rule. In this setting, lookahead mainly helps in choosing which order to advance, partly because a finished cup blocks its station until the arm can move it.
+\end{abstract}
+
+\begin{IEEEkeywords}
+stochastic scheduling, rollout, semi-MDP, Monte Carlo tree search, deep Q-network
+\end{IEEEkeywords}
+
+\section{Introduction}
+Robots are moving from factories into everyday services. Two recent developments caught our attention: robot arms that prepare coffee like human baristas \cite{techcrunch2017cafex}, and an experiment in which a large language model ran a small shop in San Francisco to test its long-term planning \cite{anthropic2025vend}. We combine the two ideas at a high level: what if the robot not only makes the coffee, but also decides what to make when?
+
+In our simulated caf\'e, a single robot arm is shared across all drinks. It faces two decisions: which order to advance next, and when to pull an espresso shot before anyone has ordered it. Customers arrive at random, and the arrival rate changes over the shift, with a rush in which many customers order at once, so both decisions are made under uncertainty. We ask which of the two decisions benefits most from lookahead. We model the caf\'e as a semi-Markov decision process (semi-MDP) and compare hand-written rules, a scenario rollout, Monte Carlo tree search (MCTS) and a Double deep Q-network (DQN) on the same streams of customers, with ablations that restrict the rollout to one type of decision. We find that the rollout clearly beats the best rule, and that almost all of its gain remains when it may only choose which order to advance.
+
+Compared with our proposal, we narrowed the scope as the feedback suggested: the arm chooses macro actions instead of single motions, we compare two solution methods besides the rollout (MCTS and DQN) instead of five, and we dropped hidden customer patience, so that the only uncertainty is the arrival stream. Code and results are available online.\footnote{\url{https://github.com/scasper2/AA228-CS238-Final-Project}}
+
+\section{Related Work}
+Scheduling with convex waiting costs is classically addressed by the generalized $c\mu$ rule of Van Mieghem \cite{vanmieghem1995gcmu}, which we include as a baseline. Van Hentenryck and Bent \cite{vanhentenryck2006osco} plan with sampled scenarios of the future, and Bertsekas and Casta\~n\'on \cite{bertsekas1999rollout} introduce rollout algorithms for stochastic scheduling. Our scenario rollout combines the two: it evaluates every candidate action on the same sampled futures and deviates from its base rule only if a paired test supports it. Our MCTS follows UCT by Kocsis and Szepesv\'ari \cite{kocsis2006uct} and the survey by Browne et al. \cite{browne2012mcts}; our learning baseline is DQN with Double Q-learning \cite{mnih2015dqn, vanhasselt2016double}. We model macro actions of variable duration as a semi-MDP \cite{sutton1999options} and follow the textbook of Kochenderfer et al. \cite{kochenderfer2022algorithms} throughout.
+
+\section{Simulation Environment: Caf\'e Model}
+\subsection{Workflow}
+The simulated caf\'e has one cup dispenser, two coffee machines, one dispenser each for water, milk and foam, a shelf that holds up to two pre-pulled espresso shots, and a pickup counter. It offers four drinks: espresso (coffee only), americano (coffee and water), cappuccino (coffee and foam) and latte (coffee and milk). Every customer orders each of the four drinks with probability $1/4$. One shift is 60 minutes of operation.
+
+The robot arm moves the cups between the stations and decides which step to take when. Once a dispenser has finished, the cup stays in it and blocks the station until the arm removes it. An order whose next station is occupied cannot be advanced; for coffee this is the case only if both machines are occupied. Fig.~\ref{fig:cafe} shows such a situation.
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig_cafe.png}
+    \caption{The simulated caf\'e (screenshot of our interactive viewer). Tickets at the top show each order's recipe steps (C coffee, F foam, W water, M milk) and its waiting time. The cup of order 2 has finished at COFFEE2, but its next station FOAM still holds order 1 (red sign). In the simulator the cup occupies one of the two coffee machines until the arm can place it at FOAM. Which order the arm advances next therefore decides how long machines stay blocked.}
+    \label{fig:cafe}
+\end{figure*}
+\subsection{Semi-MDP}
+We model the caf\'e as a semi-MDP. The state consists of the time (in discrete ticks of 5 seconds), the open orders (drink, arrival time, recipe step, location, time at which the current step is done), the occupant and remaining time of every dispenser, the time until the arm is free, and the age of the shots on the shelf. The state is fully observed; only the future arrivals are unknown to the agent.
+The agent has the following actions:
+\begin{enumerate}
+    \item advance($i$): take the $i$-th oldest order to its next step (start it, move its cup to the next dispenser, or hand it over).
+    \item pre\_shot: pull an espresso shot for the shelf. A shot on the shelf replaces the coffee step of a later order, but it expires if it is not used in time.
+    \item wait: do nothing for one tick.
+\end{enumerate}
+The agent decides only when the arm is free and there is an alternative to waiting; the ticks in between are skipped, so actions have variable duration.
+
+One shift has 720 ticks. The coffee machine takes 5 ticks, water 2, milk 3 and foam 4; moving a cup and handing a drink over take 1 tick each. A single order therefore takes between 7 ticks (espresso) and 12 ticks (cappuccino). A pre-pulled shot occupies a coffee machine for 7 ticks, the same as a cup, because the shot has to be carried to the shelf; shots therefore add no machine capacity. A shot expires 12 ticks (1 minute) after it reaches the shelf.
+\subsection{Demand}
+In every tick at most one customer arrives. Arrivals are independent Bernoulli trials with probability $p = 0.13$ per tick in normal operation (1.6 customers per minute on average) and $p = 0.29$ during the rush (3.5 per minute). The rush lasts from minute 15 to minute 35 and is known to the agent. The expected number of customers per shift is 134.
+The queue holds six orders, counting waiting orders and orders in preparation; a customer who arrives at a full queue is rejected. After 60 minutes no new customers arrive, and the remaining orders are completed.
+\subsection{Reward and score}
+Every open order costs $\alpha(2w+1)$ per tick, where $w$ is the number of ticks it has waited so far. Summed until delivery, an order with a total wait of $W$ ticks costs $\alpha W^2$, a convex waiting cost. The score of a shift is $+100$ per delivered order, $-100\,\alpha W^2$ per order for its wait with $\alpha = 0.0005$, $-500$ per rejected customer and $-100$ per expired shot. Planning and training use the same reward discounted with $\gamma = 0.99$ per tick; all reported numbers are undiscounted scores, so that every customer counts the same regardless of the arrival time.
+\section{Methods and Experimental Setup}
+The state combines up to six orders with their progress and waiting times, the timers of five dispensers, the arm and the shelf, which is far too large for exact methods such as value iteration. The simulator is, however, a cheap generative model, which suits online planning: rollout and MCTS only need sampled futures, and a rollout on top of a base rule is a one-step policy improvement that, with exact evaluation, cannot be worse than the rule \cite{bertsekas1999rollout}. DQN is the model-free counterpart: it is trained once and then decides in a fraction of a millisecond, which matters when planning time is scarce. Hand-written rules are the baselines, because they are what a real caf\'e would deploy first.
+\subsection{Baseline Rules}
+\begin{enumerate}
+    \item FIFO: advance the oldest order that can be advanced.
+    \item GcMu: the generalized $c\mu$ rule \cite{vanmieghem1995gcmu}; advance the order with the largest ratio of waiting time to remaining processing time.
+    \item AlwaysK: like FIFO, but whenever no order can be advanced, pull a shot until two shots are on the shelf or brewing.
+    \item RushK: like AlwaysK, but shots are pulled only from 2 minutes before the rush until its end.
+\end{enumerate}
+
+\subsection{Scenario Rollout}
+\begin{algorithm}[t]
+\caption{Scenario rollout at one decision point}
+\label{alg:rollout}
+\begin{algorithmic}[1]
+\REQUIRE state $s$, base rule $\pi_b$, scenarios $K$, horizon $H$, threshold $z$
+\STATE $b \leftarrow \pi_b(s)$
+\STATE $C \leftarrow \{a \in A(s) : a \neq b,\ a \text{ is an allowed deviation}\}$
+\IF{$C = \emptyset$}
+    \RETURN $b$
+\ENDIF
+\STATE sample futures $\omega_1, \dots, \omega_K$
+\FOR{each $a \in C \cup \{b\}$ and $k = 1, \dots, K$}
+    \STATE $v_{a,k} \leftarrow \textsc{Value}(s, a, \omega_k)$
+\ENDFOR
+\STATE $a^\ast \leftarrow b$, \ $g^\ast \leftarrow 0$
+\FOR{each $a \in C$}
+    \STATE $d_k \leftarrow v_{a,k} - v_{b,k}$ for all $k$
+    \STATE $\bar d \leftarrow \text{mean}(d)$, \ $se \leftarrow \text{std}(d) / \sqrt{K}$
+    \IF{$\bar d > z \cdot se$ \AND $\bar d > g^\ast$}
+        \STATE $a^\ast \leftarrow a$, \ $g^\ast \leftarrow \bar d$
+    \ENDIF
+\ENDFOR
+\RETURN $a^\ast$
+\end{algorithmic}
+\end{algorithm}
+
+The scenario rollout (Algorithm~\ref{alg:rollout}) is applied at every decision point with more than one valid action. It takes the action $b$ that RushK would choose and the set $C$ of other candidate actions. It then samples $K = 16$ futures of customer arrivals and simulates every action in $C \cup \{b\}$ on each of them: the action is taken first, and RushK is followed afterwards until a horizon of 36 ticks (3 minutes). The value of an action on a future is the discounted reward up to the horizon. The rollout deviates from RushK only if the mean difference to $b$ over the 16 futures exceeds $z = 3.5$ standard errors. Sharing the futures between the actions reduces the variance of the differences, and the paired test guards against deviating on noise.
+\subsection{Ablations}
+To separate the two decisions, we restrict the set $C$ of allowed deviations. The full rollout may deviate to any valid action. The two ablations may deviate to one type of action only and otherwise follow RushK:
+\begin{enumerate}
+    \item Order only: $C$ contains only advance actions for other orders.
+    \item Shot only: $C$ contains only pre\_shot.
+\end{enumerate}
+\subsection{DQN}
+We use Double DQN with the semi-MDP target $y = R + \gamma^{\tau} Q_{\text{target}}(s', \arg\max_a Q_{\text{online}}(s', a))$, where $\tau$ is the number of ticks the action took and $R$ the reward discounted within it. Invalid actions are masked. The observation has 69 entries: per order the drink type, progress and waiting time; per dispenser the occupation and the remaining processing time; and the shelf state, the time and the current arrival rate. The network has two hidden layers of 128 units and is trained with Adam \cite{kingma2015adam} and the Huber loss (learning rate $5\cdot10^{-4}$, batch size 64, replay buffer of 100{,}000 transitions, target network updated every 1000 gradient steps) for 1.5 million steps. Exploration is $\epsilon$-greedy, with $\epsilon$ decreasing linearly from 1.0 to 0.05 over the first 30\% of training. We keep the checkpoint with the best score on ten validation shifts and report a single training run.
+\subsection{MCTS}
+% TODO(MCTS): this paragraph describes the run in results/two_main (depth in decisions, a new future
+% in every iteration). After the re-run with horizon_ticks / scenarios, update it and every line
+% marked TODO(MCTS) below.
+We use open-loop UCT: the tree is built over action sequences, and a new future is sampled in every iteration. MCTS plans with 300 iterations per decision, a depth of 25 decisions, exploration constant 1.0, and RushK as rollout policy. It returns the root action with the highest mean value.
+\subsection{Experimental Setup}
+All policies are evaluated on the same 70 test shifts (seeds 1030--1099). The customers of a shift depend only on the seed, so every policy serves exactly the same customers. No planner had been run on these shifts before, and rule parameters were tuned on separate seeds. We report the mean per-shift score difference between two policies with a 95\% confidence interval, $\bar d \pm 1.96\, s_d/\sqrt{70}$, and four further metrics per shift: the number of rejected customers, the number of expired shots, the 95th percentile of the waiting time, and the planning time per decision.
+\section{Results}
+RushK scores 6187 points per shift on average. Fig.~\ref{fig:fig_main} shows the score difference of every other policy to RushK, and Table~\ref{tab:main} adds the further metrics. Only the three rollout variants improve on RushK.
+
+The full rollout gains $+1123 \pm 197$ points per shift and scores higher than RushK in 89\% of the shifts. The gain comes primarily from fewer rejected customers, 1.8 fewer per shift. Each rejection costs 600 points (the penalty of 500 plus 100 for the lost order), so this difference accounts for nearly all of the gain. The full rollout wastes 1.3 more shots per shift than RushK.
+
+When the rollout may only change the order of service, the gain is almost the same, $+1106 \pm 194$. This variant beats RushK most often of all policies (96\% of the shifts) and wastes only 0.4 shots per shift. Restricting the rollout to shot timing instead yields $+566 \pm 143$ points, about half of the full gain, with 0.9 fewer rejections than RushK. Compared directly with the full rollout on the same shifts, the order-only variant is at $-17 \pm 124$ points and the shot-only variant at $-557 \pm 168$. The order-only variant also needs about one sixth of the planning time of the full rollout, 32\,ms against 189\,ms per decision; the shot-only variant needs 109\,ms. Times were measured with seven processes sharing one laptop; measured alone, the full rollout takes about 100\,ms and MCTS about 770\,ms per decision.
+
+The rules show that stocking shots can pay off but carries a risk. FIFO never pulls a shot and has the most rejected customers (11.2 per shift). The generalized $c\mu$ rule is indistinguishable from FIFO ($-10 \pm 117$ points against FIFO). AlwaysK stocks whenever no order can be advanced and has fewer rejections, but wastes 11.2 shots per shift. All three score far below RushK, which stocks only around the rush.
+
+% TODO(MCTS): numbers of the old MCTS run
+DQN and MCTS both fall short of RushK: DQN by $563 \pm 243$ points, and MCTS, the worst policy overall, by $1343 \pm 247$. Both waste about ten shots per shift, and MCTS has the longest waits (95th percentile 2.40 minutes against 1.96 for RushK and 1.85 for the full rollout). DQN is the fastest planner at 0.2\,ms per decision, MCTS the slowest at 827\,ms.
+
+\begin{figure}
+    \centering
+\includegraphics[width=1.0\linewidth]{fig_main.png}
+    \caption{Mean score difference to RushK per shift on the 70 test shifts, paired per shift, with 95\% confidence intervals. Only the three rollout variants (blue) improve on the rule; the order-only variant matches the full rollout.}
+    \label{fig:fig_main}
+\end{figure}
+
+\begin{table}[t]
+\caption{Results on the 70 test shifts. $\Delta$ score: mean difference to RushK, paired per shift, $\pm$ 95\% CI. Wins: share of shifts in which the policy scores higher than RushK. Rej.: rejected customers per shift. Waste: expired shots per shift. p95: 95th percentile of the waiting time within a shift in minutes, averaged over the shifts. Time: planning time per decision in ms.}
+\label{tab:main}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrr}
+\hline
+Policy & $\Delta$ score & Wins & Rej. & Waste & p95 & Time \\
+\hline
+Rollout (full)   & $+1123 \pm 197$ & 89\% & 7.8  & 1.6  & 1.85 & 189 \\
+Rollout (order)  & $+1106 \pm 194$ & 96\% & 7.9  & 0.4  & 1.84 & 32 \\
+Rollout (shot)   & $+566 \pm 143$  & 79\% & 8.7  & 1.1  & 1.88 & 109 \\
+RushK            & --              & --   & 9.6  & 0.3  & 1.96 & $<0.1$ \\
+DQN              & $-563 \pm 243$  & 30\% & 9.1  & 10.4 & 2.22 & 0.2 \\
+AlwaysK          & $-699 \pm 161$  & 14\% & 9.4  & 11.2 & 1.95 & $<0.1$ \\
+FIFO             & $-1015 \pm 182$ & 7\%  & 11.2 & 0.0  & 1.98 & $<0.1$ \\
+GcMu             & $-1025 \pm 186$ & 6\%  & 11.2 & 0.0  & 2.03 & $<0.1$ \\
+MCTS             & $-1343 \pm 247$ & 6\%  & 10.2 & 9.9  & 2.40 & 827 \\ % TODO(MCTS)
+\hline
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+
+The gain from order selection is connected to the blocking of machines. The order-only rollout deviates from RushK in fewer than 1\% of its decisions (346 of 41{,}004, about five per shift), three quarters of them during the rush. In 62\% of the deviations it starts a different order than the oldest; in 34\% it starts a new order before delivering or moving a finished cup. When it starts a different order, the next station of the chosen order is usually free (78\%), while the next station of the oldest order is occupied in only 36\% of the cases. The postponed drink is most often a cappuccino (43\%), whose foam step is the slowest. This is consistent with the blocking shown in Fig.~\ref{fig:cafe}, but blocked stations explain only part of the deviations. The gains of the order-only and the shot-only rollout add up to more than the gain of the full rollout. A likely reason is that better ordering and better shot timing both shorten the time the coffee machines are blocked during the rush, so their improvements overlap.
+
+The generalized $c\mu$ rule does not help here, presumably because every drink needs the same coffee step, so the remaining processing times of waiting orders differ little, and because the rule does not look at which stations are blocked.
+
+% TODO(MCTS): explanation of the old MCTS run
+MCTS uses the same simulator and the same base rule as the rollout, but it samples a new future in every iteration and returns the action with the highest mean, without a test of whether the difference is real. This likely explains why it pulls many shots that are wasted. In addition, its search depth counts decisions rather than ticks, so actions of different duration are compared over different time spans. DQN wastes about as many shots as AlwaysK: it seems to have learned to stock shots, but not when.
+
+Our experiment has limits. The parameters of RushK and of the rollout were set in a caf\'e with one coffee machine and not re-tuned.
+% NOTE: the next sentence is from scratch runs reported in the README, not reproducible from the repo; delete it if you cannot reproduce it.
+In a preliminary check, re-tuning the two parameters of RushK on validation shifts improved it by at most about 60 points, far less than the rollout's gain. MCTS was run with one configuration and DQN with a single training run, so their gap to the rule may narrow with stronger settings.
+
+The main experiment covers a single caf\'e configuration with a known rush window. Two smaller experiments on 30 development shifts each indicate how far the result carries. With a hidden rush, whose start is uniform between minute 10 and 30 and which the agent tracks with a Bayes filter over the start time, the rollout gains $990 \pm 304$ points over its base rule, so the gain does not depend on knowing the window. In a caf\'e with one coffee machine and lower demand (0.8 and 2.0 customers per minute), however, the rollout gains only $5 \pm 11$ points: every drink passes through the same bottleneck, and the order of service barely matters. Which method performs best may also change with the drinks and their recipes, the demand, or the timing of the rush; we did not test this.
+
+\section{Conclusion}
+We asked which of the robot's two decisions benefits most from lookahead. On 70 unseen shifts, a scenario rollout on top of the best hand-written rule gains $1123 \pm 197$ points per shift, while MCTS and DQN stay below that rule. Almost all of the gain remains when the rollout may only choose which order to advance, at one sixth of the planning time; better shot timing alone is worth about half as much and adds nothing on top. The rollout achieves this by deviating from the rule in fewer than 1\% of its decisions, which suggests that a cautious planner that departs from a good rule only when sampled futures clearly support it can be more effective than a broader search. These findings hold for one caf\'e layout, one demand level and a known rush window. Natural next steps are a hand-written rule that reproduces the rollout's deviations, a larger study with a hidden rush, and a second robot arm.
+\section*{Contributions}
+% Please check that this matches who did what.
+Simon Casper implemented the baseline rules, the scenario rollout and its ablations, MCTS, DQN and the evaluation pipeline, and ran the experiments. Joshua Holmberg implemented the simulation environment. Both authors wrote the report.
+\section*{AI Disclosure}
+% Please check this against the course's LLM policy and against what you actually used.
+We used AI assistants for the following. In the report: proofreading and language revision, including shortening the abstract and restructuring paragraphs, and the pseudocode of Algorithm~\ref{alg:rollout}. In the repository: the playable game, which is fully AI-generated (agreed with a course TA; no result depends on it); unit tests, docstrings and documentation; parts of the configuration loader; and the scripts that produce Fig.~\ref{fig:fig_main} and the deviation statistics in the Discussion. An AI assistant also reviewed the report and the code before submission. The simulator, the policies (rules, rollout, MCTS, DQN) and the evaluation code were written by us, and the experiments and conclusions are our own.
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

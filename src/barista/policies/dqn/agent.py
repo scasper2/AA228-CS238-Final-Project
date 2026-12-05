@@ -1,14 +1,14 @@
 """
-Semi-MDP Double DQN with action masking (Mnih et al. 2015, plus Double-DQN target).
+Semi-MDP Double DQN with action masking (Mnih et al. 2015; van Hasselt et al. 2016).
 
-Training loop:
+Training loop (scripts/train_dqn.py):
     a  = random valid action w.p. eps, else masked argmax Q_online(s)
     s', R, done, info = env.step(a);  store (s, a, R, s', done, info["tau"], mask(s'))
     a* = masked argmax Q_online(s')
-    y  = R + (1 - done) * gamma**tau * Q_target(s')[a*]          # gamma**tau, not gamma!
-    loss = Huber(Q_online(s)[a], y)
-    every target_update steps: Q_target <- Q_online
-    eps decays 1.0 -> 0.05 over the first ~30% of training
+    y  = R + (1 - done) * gamma**tau * Q_target(s')[a*]          # gamma**tau, not gamma
+    loss = Huber(Q_online(s)[a], y), gradient norm clipped at 10
+    every target_update gradient steps: Q_target <- Q_online
+    eps decays linearly 1.0 -> 0.05 over the first 30% of training
 """
 
 import numpy as np

@@ -1,3 +1,17 @@
+"""
+Exact Bayes filter over the start tick of the rush (hidden-rush variant).
+
+The belief is a weight per possible start tick, uniform at the beginning and updated every tick
+with the likelihood of "a customer came" / "no customer came". With a fixed rush window
+(demand.rush_start_range_min: null) there is one possible start and the belief is certain.
+
+    update(t, arrived)        one filter step
+    p_rush_now(t)             P(the rush is on at tick t)
+    p_rush_within(t, h)       P(the rush is on at some tick in [t, t + h])
+    expected_arrivals(t, h)   expected number of customers in the next h ticks
+    sample(rng)               a rush window (start, end) drawn from the belief (used by env.reseed)
+"""
+
 import numpy as np
 
 

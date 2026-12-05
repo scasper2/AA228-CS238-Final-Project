@@ -17,7 +17,7 @@ import pandas as pd
 from barista.evaluation.metrics import paired_difference
 
 LABELS = {"rollout": "Rollout (full)", "rollout_order": "Rollout, order only", "rollout_shot": "Rollout, shot only",
-          "dqn": "DQN", "alwaysk": "AlwaysK", "fifo": "FIFO", "mcts": "MCTS", "rushk": "RushK", "beliefk": "BeliefK"}
+          "dqn": "DQN", "gcmu": "GcMu", "alwaysk": "AlwaysK", "fifo": "FIFO", "mcts": "MCTS", "rushk": "RushK", "beliefk": "BeliefK"}
 BLUE, GREY = "#1f5fa8", "#555555"
 
 
@@ -43,7 +43,7 @@ def main():
     print(diff.round(1).to_string(index=False))
 
     plt.rcParams.update({"font.size": 8, "font.family": "serif"})
-    fig, ax = plt.subplots(figsize=(3.45, 2.1))                      # one IEEE column
+    fig, ax = plt.subplots(figsize=(3.45, 2.3))                      # one IEEE column
     for y, row in diff.iterrows():
         color = BLUE if row.policy.startswith("rollout") else GREY
         ax.errorbar(row.mean_diff, y, xerr=row.ci95, fmt="o", color=color, markersize=4, capsize=2.5, linewidth=1.2)

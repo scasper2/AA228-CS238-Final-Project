@@ -1,3 +1,21 @@
+"""
+Scenario rollout on top of a base rule (rollout.base, RushK in the report).
+
+At a decision point with several valid actions:
+    b = action of the base rule, C = other valid actions the variant may deviate to
+    draw K scenario seeds; for every a in C + [b] and every seed:
+        clone the env, reseed the future arrivals, take a, then follow the base rule until
+        horizon_ticks after the decision; value = discounted reward
+    deviate to the a with the largest mean paired difference to b, but only if that mean
+    exceeds z standard errors; otherwise return b
+
+All candidates see the same K futures (common random numbers).
+
+    rollout        may deviate to any valid action
+    rollout_shot   may deviate only to pre_shot
+    rollout_order  may deviate only to advancing another order
+"""
+
 import numpy as np
 
 from barista.policies.base import Policy, make_policy

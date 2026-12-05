@@ -3,9 +3,10 @@ Evaluation with common random numbers (CRN).
 
     for seed in seeds:
         for policy in policies:
-            env.reset(seed)       # identical arrivals & hidden types for every policy
-            run episode, collect events
+            env.reset(seed)       # identical customers for every policy
+            run the episode, collect the events
 """
+
 from datetime import datetime
 from pathlib import Path
 

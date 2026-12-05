@@ -1,8 +1,15 @@
 """
-Final comparison: baselines + MCTS + trained DQN on identical seeds; writes tables and figures.
+Evaluate any set of policies on a range of seeds (same customers for every policy).
 
-TODO
-[ ] load DQN checkpoint, run everything through evaluation.runner, call evaluation.plots
+    python scripts/evaluate_all.py --config configs/two_machines.yaml --name two_main --policies rushk rollout mcts --seeds 1030 1100
+        (seeds 1030..1099)
+    python scripts/evaluate_all.py --name two_main --merge       # tables for results/two_main/
+
+Every finished shift is appended at once to results/<name>/<timestamp>_<start>-<end>.csv, with the
+metrics of evaluation/metrics.py, the number of decisions and the planning time per decision, so
+several processes can share one experiment. --merge reads all CSVs of the experiment, keeps the
+seeds every policy has, and prints the summary, the paired differences to --reference (default
+rushk) and the mean planning times. --hidden switches the hidden rush on.
 """
 
 import argparse

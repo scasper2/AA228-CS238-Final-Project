@@ -1,17 +1,16 @@
 """
-Static café layout: dispensers, drinks, recipes, and timings.
+Static café layout: dispenser kinds, drinks, recipes and timings.
 
-TODO
-[ ] dispenser ids: COFFEE, WATER, MILK, FOAM
-[ ] recipes:
-      espresso   -> [COFFEE]
-      americano  -> [COFFEE, WATER]
-      cappuccino -> [COFFEE, FOAM]
-      latte      -> [COFFEE, MILK]
-[ ] dispense times in ticks (read from config; defaults COFFEE 5, WATER 2, MILK 3, FOAM 4)
-[ ] arm times: MOVE = 1 tick, DELIVER = 1 tick
-[ ] optional small noise on dispense times (e.g. +0/+1 tick)
+DISPENSER   kind -> index: COFFEE 0, WATER 1, MILK 2, FOAM 3
+DRINKS      espresso, americano, cappuccino, latte
+RECIPES     espresso [COFFEE], americano [COFFEE, WATER], cappuccino [COFFEE, FOAM], latte [COFFEE, MILK]
+
+dispense_durations(config) -> (dispense ticks per kind, MOVE, DELIVER), read from config["cafe"]
+    (defaults: coffee 5, water 2, milk 3, foam 4, MOVE 1, DELIVER 1; all deterministic)
+remaining_time_drink(drink, k, timings) -> processing ticks from recipe step k to the delivery
+    (whole drink: espresso 7, americano 10, cappuccino 12, latte 11)
 """
+
 DISPENSER = {"COFFEE": 0, "WATER": 1, "MILK": 2, "FOAM": 3}
 
 DRINKS = ["espresso", "americano", "cappuccino", "latte"]

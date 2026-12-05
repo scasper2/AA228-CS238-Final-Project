@@ -1,46 +1,58 @@
 """
 CafeEnv: simulator of the single-arm robotic café (semi-MDP with macro actions).
 
-Owns the full TRUE state:
+State (fully observed by the policies, except the future arrivals and, in the hidden-rush
+variant, the true rush window):
 - current tick t (dt = 5 s, episode = T_END ticks)
 - pre-generated arrival stream for the episode (see demand.generate_episode)
-- order slots (up to N_MAX), re-sorted by arrival after every step: drink, recipe progress,
-  arrival tick, current dispenser, ready_at tick, PRIVATE _ptype and _patience (hidden!)
-- one DispenserState per dispenser (occupant + busy_until), arm busy-until tick
-- buffer of pre-pulled espresso shots with their ages
-- per-customer belief P(impatient) (see belief.py)
+- open orders (up to N_MAX), always sorted by arrival: drink, recipe step, arrival tick,
+  unit the cup stands in, ready_at tick
+- one DispenserState per unit (occupant + busy_until); units are "COFFEE", "WATER", "MILK",
+  "FOAM" and, with several coffee machines, "COFFEE2", "COFFEE3", ...
+- arm busy-until tick (arm_free_at)
+- shelf of pre-pulled espresso shots with the ticks they were finished
+- belief over the rush start (RushBelief, see rush_belief.py); with a fixed window it is certain
 
-Public API (agreed, see README "Env API (agreed)"):
+Public API (see README "Env API"):
     CafeEnv(config: dict)
-    reset(seed)                 -> obs   (encoded vector from observation.py)
-    step(action)                -> obs, R, done, info
-                                   R    = sum_k gamma**k * r_k over the macro (already discounted)
-                                   info = {"tau": ticks elapsed, "events": [...]}
-                                   raises on invalid actions
-    valid_actions()             -> list[int]
-    valid_mask()                -> bool array of length n_actions
-    orders_view()               -> read-only info per slot: drink, wait, remaining time, belief
-    clone()                     -> independent deep copy incl. RNG state (for MCTS)
-    reseed(seed)                -> regenerate FUTURE arrivals (MCTS must not know the future)
-    resample_hidden_types(rng)  -> redraw _ptype and residual _patience of waiting customers
-                                   from their beliefs (residual patience is geometric again)
+    reset(seed)            -> None (learning agents encode the state with observation.encode(env))
+    step(action)           -> obs (None), R, done, info
+                              R    = sum_k gamma**k * r_k over the macro action (already discounted)
+                              info = {"tau": ticks elapsed, "events": [...]}
+                              raises ValueError on invalid actions
+    done()                 -> bool
+    valid_actions()        -> list[int]
+    valid_mask()           -> bool array of length n_actions
+    orders_view()          -> one dict per open order, oldest first: slot, order_id, drink, wait,
+                              remaining, next, in_dispenser, ready
+    clone()                -> independent deep copy (for rollout / MCTS)
+    reseed(seed, rush=None)-> redraw every arrival AFTER the current tick (planners must not know
+                              the future); the rush window is sampled from the belief unless given
 
-Events: {"type": "deliver"|"abandon"|"balk"|"waste", "t": int, "order_id": int, "wait": int}
+Events: {"type": "deliver" | "balk" | "waste", "t": int, "order_id": int, "wait": int}
 
 Action space (N_MAX + 2 actions):
     0..N_MAX-1  advance(i): i-th OLDEST open order: start it / move its cup to the next
                 dispenser / deliver it
-    N_MAX       pre_shot:   pull an espresso shot into the buffer
+    N_MAX       pre_shot:   pull an espresso shot for the shelf
     N_MAX + 1   wait:       idle for exactly one tick
 
+Reward per tick: -alpha * (2w + 1) per open order (a wait of W ticks costs alpha * W**2 in total),
++R0 per delivery, -c_balk per customer turned away at a full queue, -c_waste per expired shot;
+everything divided by c_abandon, which is only a scale constant now.
+
 Notes
-- A finished cup still sitting in a dispenser BLOCKS that dispenser ("free" = occupant is None).
-- location / dispenser ids are the names from recipes.DISPENSER ("COFFEE", ...).
-- Exogenous randomness (arrivals, drinks, types, patience) is pre-generated at reset;
-  action-dependent noise uses a SEPARATE generator -> same seed = same customers for every
-  policy (common random numbers).
-- Slots are always sorted by arrival so action i and observation slot i mean the same thing.
-- Policies never read _ptype / _patience.
+- step() returns at the next decision point: the arm is free and something other than wait is
+  valid. Ticks in between are skipped and counted in tau.
+- A finished cup still sitting in a dispenser BLOCKS it ("free" = occupant is None).
+- A recipe step names the kind of dispenser; the env takes the first free unit of that kind.
+- pre_shot occupies a coffee machine for MOVE + dispense + MOVE ticks (same cycle as a cup); a
+  shot on the shelf replaces the coffee step of a new order and expires after TAU ticks. Shots
+  that are still brewing count towards the shelf limit B_MAX.
+- All randomness is the arrival stream, pre-generated at reset: same seed = same customers for
+  every policy (common random numbers). Dispense times are deterministic.
+- Arrivals stop at T_END; the episode ends when every remaining order is delivered (cap 3 * T_END).
+- Policies never read env._rush or env.arrivals.
 """
 
 import copy

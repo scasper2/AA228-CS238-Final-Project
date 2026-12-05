@@ -1,9 +1,12 @@
 """
-Run all heuristic baselines (Random, FIFO, SJF, GcMu, Anticipatory) with CRN.
+Run the rule-based baselines (random, fifo, gcmu, shotqueue, alwaysk, rushk) on the evaluation
+seeds of the config, with common random numbers.
 
-Usage idea:  python scripts/run_baselines.py --config configs/default.yaml --n-seeds 100
-Output:      results/baselines/<timestamp>.csv + summary table printed to stdout
+    python scripts/run_baselines.py                                      # default.yaml, 100 seeds
+    python scripts/run_baselines.py --config configs/two_machines.yaml
+    python scripts/run_baselines.py --rush 1.6 --n-seeds 20              # other rush rate, first 20 seeds
 
+Output: results/baselines/<timestamp>.csv and the summary table on the screen.
 """
 
 import argparse
@@ -12,10 +15,6 @@ from barista.utils.seeding import eval_seeds
 from barista.evaluation.runner import evaluate, save_results
 from barista.evaluation.metrics import summary
 
-"""argumente:  --config  (Default "configs/default.yaml")
-            --rush    (optional, float: overrides demand.rush_rate_per_min)
-            --n-seeds (optional, int: only first n eval seeds)
-"""
 def main():
     parser = argparse.ArgumentParser(description="Run heuristic baselines with common random numbers.")
     parser.add_argument("--config", default="configs/default.yaml")

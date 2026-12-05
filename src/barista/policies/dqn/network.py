@@ -1,9 +1,6 @@
 """
-Q-network.
-
-TODO
-[ ] MLP: obs_dim -> 128 -> 128 -> n_actions (ReLU), PyTorch
-[ ] masked_argmax(q, mask): set invalid entries to -inf before argmax
+Q-network: MLP obs_dim -> hidden layers (128, 128 by default, ReLU) -> n_actions,
+and masked_argmax, which sets invalid actions to -inf before the argmax.
 """
 
 import torch
