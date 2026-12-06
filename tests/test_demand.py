@@ -1,5 +1,5 @@
 """
-Tests for barista.env.demand (spec: docstring of src/barista/env/demand.py).
+Tests for barista.env.demand.
 
 Statistical tests use fixed seeds, so they are deterministic (never flaky); the tolerances are
 several standard errors wide.

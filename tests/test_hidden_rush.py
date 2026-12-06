@@ -1,8 +1,8 @@
 """
-Tests for the hidden-rush scenario, step 1: config key and demand model.
+Tests for the hidden-rush scenario: config key, demand model, wiring in CafeEnv and BeliefK.
 
-Without `demand.rush_start_range_min` nothing may change: same customers for every seed, so all
-earlier results stay valid. With the key, every shift gets its own rush window from its seed.
+Without `demand.rush_start_range_min` nothing may change: same customers for every seed as with
+a fixed window. With the key, every shift gets its own rush window from its seed.
 """
 from pathlib import Path
 
@@ -114,7 +114,7 @@ def test_fixed_scenario_still_gives_the_known_fifo_score(fixed):
     assert episode_metrics(events, G, fixed)["score"] == pytest.approx(1412.35, abs=0.01)
 
 
-# ---------------------------------------------------------------- step 3: wiring in CafeEnv
+# ---------------------------------------------------------------- wiring in CafeEnv
 def run_shift(cfg, seed, name="fifo"):
     env = CafeEnv(cfg)
     env.reset(seed)
@@ -208,7 +208,7 @@ def test_clone_has_its_own_belief(hidden):
     assert not np.array_equal(sim.belief.w, before)
 
 
-# ---------------------------------------------------------------- step 4: BeliefK
+# ---------------------------------------------------------------- BeliefK
 def test_beliefk_is_registered(hidden):
     assert make_policy("beliefk", hidden).name == "beliefk"
 

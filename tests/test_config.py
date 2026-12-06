@@ -1,5 +1,5 @@
 """
-Tests for barista.utils.config.load_config (spec: docstring of src/barista/utils/config.py).
+Tests for barista.utils.config.load_config.
 
 Bad configs are written to a temporary YAML file (pytest's tmp_path), so the real
 configs/default.yaml is never modified.

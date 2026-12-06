@@ -10,13 +10,86 @@ We compare heuristic baselines (FIFO, generalized cμ rule, rules that pre-pull 
 **scenario rollout**, **MCTS** and **DQN**, in three settings: rush window known, rush start hidden
 (policies see only a Bayes filter over it), and a café with two coffee machines.
 
-> **Model simplified (J; in use since mid-November, cleanup of the old fields still open):** hidden
-> patience types, belief tracking and abandonment are removed; every customer is eventually served and long waits are penalized by
-> the quadratic wait cost instead. Dispense times are deterministic and there is no action noise.
-> The only randomness is the arrival stream (who arrives, when, and what they order).
-> See [Proposed simplifications](#proposed-simplifications-for-s-to-review) for the reasoning and the
-> remaining cleanup. The partial observability that exists now is the hidden rush start (see
-> [Variants](#variants)), not customer patience.
+## Play the game
+
+![Robo Barista: tickets at the top, the machines, the robot and the waiting customers](reports/final/fig_cafe.png)
+
+You are the robot. Serve the same customers as the algorithms and try to beat their score.
+
+**Start** (Python 3.10 or newer; PyTorch is not needed for the game):
+
+```bash
+git clone https://github.com/scasper2/AA228-CS238-Final-Project.git
+cd AA228-CS238-Final-Project
+pip install numpy pyyaml pandas pygame-ce
+python scripts/play.py --config configs/two_machines.yaml --opponents fifo rushk
+```
+
+This is the café of the report: two coffee machines, rush from 08:15 to 08:35, and the two rules FIFO
+and RushK as rivals. On the title screen choose **FAIR** (the clock waits for you, same problem as the
+algorithms solve) or **ARCADE** (real time, for fun) with `1` / `2` and start with `ENTER`.
+
+**How to make a drink**
+
+1. Walk to CUPS and press `E`: you take a cup for the highlighted ticket (choose the ticket with `W` / `S` or `1`–`6`).
+2. Carry it to the station with the yellow sign and press `E` to put it down. Every drink starts at a coffee machine.
+3. When the machine is done, take the cup with `E` and carry it to the next yellow sign
+   (americano: WATER, cappuccino: FOAM, latte: MILK; an espresso goes straight to PICKUP).
+4. Hand the finished drink over at PICKUP with `E`.
+
+A finished cup blocks its machine until you take it away, and you cannot put a cup down at an occupied
+station (red sign). Which order you move first is the whole game.
+
+**Controls**
+
+| Key | Action |
+|---|---|
+| `A` / `D` or arrow keys | walk |
+| `E` | take a cup / put it down / hand it over |
+| `W` / `S` or `1`–`6` | choose the ticket that gets the next cup |
+| `F` | at a free coffee machine with empty hands: pull an espresso shot for the shelf |
+| `SPACE` | fair mode: let time pass (hold it to wait until something happens) |
+| `Q` | put the cup in your hands back |
+| `P`, `+` / `-`, `H` | pause, speed, help |
+| after the shift: `R`, `N`, `T`, `Q` | same customers again, next customers, title screen, quit |
+
+**Score**
+
+| Event | Points |
+|---|---|
+| drink delivered | +100 |
+| waiting | grows with the square of the wait: 1 min costs 7, 2 min cost 29, 3 min cost 65 points per drink |
+| customer finds all six tickets taken and leaves | −500 |
+| shot on the shelf expires (after 1 min) | −100 |
+
+**Tips**
+
+- A shot on the shelf lets the next order skip the coffee machine. Pull shots shortly before and during
+  the rush, not when the café is empty: they expire after one minute.
+- Do not start a cappuccino while FOAM is occupied; start a drink whose next station is free.
+- The bar at the top left shows the day and the rush window; the ranking below it compares you with
+  the rivals at the same time of the shift.
+
+**More**
+
+```bash
+python scripts/play.py --watch rushk --config configs/two_machines.yaml   # watch a rule play
+python scripts/play.py --minutes 20 --config configs/two_machines.yaml    # short shift
+python scripts/play.py --hidden --config configs/two_machines.yaml        # the rush start is hidden
+python scripts/play.py --seed 1031 --config configs/two_machines.yaml     # other customers
+```
+
+`--opponents rollout mcts` also works, but the planners need several minutes to play their shift before
+yours starts, and `dqn` needs PyTorch. All options and how the game maps to the simulator:
+[game/README.md](game/README.md). The game was generated with AI assistance (approved by the course
+staff) and is not used for any result in the report. In fair mode you play exactly the problem the
+policies solve (checked in `tests/test_game.py`); your results are saved to `results/human/`.
+
+> **Model.** Customers have no hidden patience and never abandon; every customer who enters the queue
+> is served, and long waits are penalized by the quadratic wait cost. Dispense times are deterministic
+> and there is no action noise. The only randomness is the arrival stream (who arrives, when, and what
+> they order). See [Model simplifications](#model-simplifications) for the reasoning. The only partial
+> observability is the hidden rush start (see [Variants](#variants)).
 
 ## Setup
 
@@ -41,32 +114,6 @@ python -m pytest
 
 In VS Code / Jupyter, select the `.venv` interpreter or the kernel "Python (barista)".
 
-## Status
-
-Last updated Nov 25. Open work is in [TODO.md](TODO.md).
-
-| Module | Owner | Status |
-|---|---|---|
-| `utils/config.py`, `utils/seeding.py` | S | done + tests |
-| `env/recipes.py`, `env/entities.py`, `env/demand.py` | S | done + tests |
-| `env/cafe_env.py` | J, S | done (simplified model, model changes 1 + 2, hidden rush, several coffee machines) |
-| `env/rush_belief.py` | S | done + tests: Bayes filter over the hidden rush start |
-| `env/observation.py` | S | done + tests: observation vector and action mask for DQN |
-| `policies/base.py` | J | done (`Policy`, `make_policy`) |
-| `policies/heuristics.py` | S | done + tests: Random, FIFO, GcMu, ShotQueue, AlwaysK, RushK, BeliefK |
-| `policies/rollout.py` | S | done + tests: scenario rollout on top of a base rule; ablations `rollout_shot`, `rollout_order` |
-| `policies/mcts.py` | S | done + tests (mechanics); **not evaluated on the evaluation seeds yet** |
-| `policies/dqn/`, `scripts/train_dqn.py` | S | done + tests; trained for one machine (fixed and hidden rush); two machines in training |
-| `evaluation/runner.py`, `evaluation/metrics.py`, `scripts/run_baselines.py` | S | done + tests |
-| `game/`, `scripts/play.py` | S | done + tests (AI-generated, see `game/README.md`); also two machines and hidden rush |
-| several arms (`cafe.n_arms`) | S | **config key exists, the env still has one arm** |
-| `scripts/evaluate_all.py` | S | done + tests: any policies on a seed range, one CSV per call, planning time, `--merge` |
-| `scripts/run_mcts.py`, `sweep_load.py`, `evaluation/plots.py` | — | stubs |
-| env tests `test_env_single_order.py`, `test_valid_actions.py`, `test_clone_and_seeding.py` | J | stubs |
-| `env/belief.py`, `tests/test_belief.py` (old patience belief, unused) | — | to delete |
-
-`python -m pytest -q`: 335 tests (the 5 DQN tests are skipped where PyTorch is missing).
-
 ## Structure
 
 ```
@@ -89,13 +136,12 @@ src/barista/
   evaluation/
     runner.py                  common-random-number evaluation loop
     metrics.py                 wait (mean, p95), balking, waste, discounted return, score, paired differences
-    plots.py                   figures for the report (stub)
   utils/                       config loading, seeding
-scripts/                       entry points (baselines, DQN training, play.py; the rest are stubs)
+scripts/                       entry points: baselines, DQN training, evaluate_all, plot_main, deviation_stats, play
 game/                          interactive demo: play the café against the policies (see game/README.md)
 tests/                         one file per module
 results/                       experiment outputs (git-ignored)
-reports/                       proposal, status update, final report (LaTeX)
+reports/final/                 final report: LaTeX source, references, figures
 ```
 
 ## Run
@@ -108,7 +154,8 @@ python scripts/train_dqn.py --steps 1500000                            # -> resu
 python scripts/train_dqn.py --steps 1500000 --hidden --name dqn_hidden # hidden rush
 python scripts/train_dqn.py --config configs/two_machines.yaml --steps 1500000   # -> results/dqn_two/
 python scripts/evaluate_all.py --config configs/two_machines.yaml --name two_main --policies rollout mcts --seeds 1030 1100
-python scripts/evaluate_all.py --name two_main --merge                 # tables for everything in results/two_main/
+python scripts/evaluate_all.py --name two_final --merge                # tables of the report (results/two_final/)
+python scripts/plot_main.py --name two_final                           # Fig. 2 of the report
 python scripts/play.py                                                 # the game
 python scripts/play.py --config configs/two_machines.yaml --hidden     # the game: two machines, hidden rush
 ```
@@ -137,7 +184,7 @@ print(summary(df)); print(paired_difference(df, "fifo"))
 
 `configs/two_machines.yaml`, rush window known, seeds 1030–1099. No planner had seen these seeds and
 nothing was tuned on them (the first look at the rollout used seeds 1000–1029; rules were tuned on
-2000–2059). `results/two_main/`, made with `scripts/evaluate_all.py`. Differences to RushK, paired,
+2000–2059; the MCTS variant was chosen on 2000–2009). `results/two_final/`, made with `scripts/evaluate_all.py`. Differences to RushK, paired,
 ± 95% CI; all 70 seeds for every policy.
 
 | Policy | Score | vs. RushK | Wins | Rejected orders per shift | Wasted shots | Planning time per decision |
@@ -146,10 +193,12 @@ nothing was tuned on them (the first look at the rollout used seeds 1000–1029;
 | Rollout, order deviations only (`rollout_order`) | 7294 | **+1106 ± 194** | 96% | 7.9 | 0.4 | 32 ms |
 | Rollout, shot deviations only (`rollout_shot`) | 6754 | +566 ± 143 | 79% | 8.7 | 1.1 | 109 ms |
 | RushK | 6187 | – | – | 9.6 | 0.3 | – |
+| MCTS (300 iterations, 16 shared futures, horizon 36 ticks, RushK rollouts) | 6136 | −51 ± 245 | 49% | 8.5 | 7.5 | 1098 ms |
 | DQN | 5625 | −563 ± 243 | 30% | 9.1 | 10.4 | 0.2 ms |
 | AlwaysK | 5489 | −699 ± 161 | 14% | 9.4 | 11.2 | – |
 | FIFO | 5172 | −1015 ± 182 | 7% | 11.2 | 0 | – |
-| MCTS (300 iterations, RushK rollouts) | 4845 | −1343 ± 247 | 6% | 10.2 | 9.9 | 827 ms |
+| GcMu | 5163 | −1025 ± 186 | 6% | 11.2 | 0 | – |
+| MCTS, first version (new future in every iteration, depth 25 decisions; `results/two_main/`) | 4845 | −1343 ± 247 | 6% | 10.2 | 9.9 | 827 ms |
 
 - **The rollout's lead holds on unseen shifts** (first look, seeds 1000–1029: +1083 ± 366).
 - **It comes from the order of service.** Against the full rollout, `rollout_order` is −17 ± 124 and
@@ -159,9 +208,14 @@ nothing was tuned on them (the first look at the rollout used seeds 1000–1029;
 - **A hand-written version of the same idea gets part of it.** "Start the oldest order whose second
   station is free" on top of RushK: +432 ± 192 on validation seeds 2000–2059 (scratch run, not in the
   repo). The rollout knows better *when* to reorder.
-- **MCTS** has about four to eight times the rollout's planning time per decision and ends below FIFO.
-  On five validation shifts run alone (`results/two_budget/`): 770 ms against 100 ms per decision.
-  The times in the table are from seven processes sharing the laptop, so read them as ratios.
+- **MCTS matches RushK but does not improve on it.** With the same 16 sampled futures for all
+  iterations and a horizon in ticks it is at −51 ± 245 (−1175 ± 184 against the full rollout): it
+  rejects 1.2 fewer customers than RushK but wastes 7 more shots per shift. The first version drew a
+  new future in every iteration and ended below FIFO. On validation seeds 2000–2009, sharing the
+  futures is worth +1061 ± 374 (`results/val_mcts_crn/` against `results/val_mcts_fresh/`).
+- **Planning times** are from several processes sharing one laptop (seven; four for the final MCTS
+  run), so read them as ratios. Run alone: rollout about 100 ms, MCTS about 780 ms per decision.
+- **GcMu** is indistinguishable from FIFO (−10 ± 117).
 - **DQN** is again close to AlwaysK: it stocks shots all the time (10 wasted per shift).
 
 ## Earlier results
@@ -223,21 +277,6 @@ What these earlier runs say:
   paired test passes, open-loop UCT does neither.
 - AlwaysK moves from far below FIFO (one machine) to above it (two machines), so whether blind
   stocking pays depends on the load.
-
-## Play against the policies
-
-```bash
-pip install pygame-ce
-python scripts/play.py              # or: --watch gcmu to watch a policy play
-```
-
-`game/` is a small pixel-art game on top of `CafeEnv`: you carry the cups yourself and compete
-with the policies on the same customers. In fair mode the clock waits at every decision point, so
-the human plays the same semi-MDP with the same reward (checked in `tests/test_game.py`); results
-go to `results/human/`. The GUI was generated with AI assistance (approved by the course staff)
-and does not touch the simulator, the policies or the evaluation. It also plays the variants:
-`--config configs/two_machines.yaml` for two coffee machines and `--hidden` for the hidden rush (the
-screen then shows the belief instead of the rush window). Details: [game/README.md](game/README.md).
 
 ## Env API
 
@@ -306,93 +345,35 @@ Policies (`policies/base.py`): `name`, `reset()` at the start of every episode, 
   the coffee step (the next dispenser must be free); an espresso with a buffered shot is delivered
   directly (MOVE + DELIVER). A shot that is still brewing counts towards the shelf limit
   (`shot_buffer_max`), so the shelf cannot overflow with several machines.
+- **Reported numbers:** `return` is discounted from t = 0 with γ = 0.99 per tick, so the weight of a reward
+  halves every 69 ticks (5.8 min) and the rush enters with weights between 0.16 and 0.015. All tables
+  therefore use the undiscounted `score` and metrics (both in `metrics.py`); γ is used for planning and learning.
 - **Policies never read the true rush window** (`env._rush`) or the future arrivals; they may read
   `env.belief`, which is updated every tick from "a customer came / no customer came".
 
-## Proposed simplifications (for S to review)
+## Model simplifications
 
-**Why.** Customer patience types cannot be validated or calibrated (no data on patience distributions),
-at a robot café customers usually order and pay before preparation starts, so walking out is rare, and the
-quadratic wait cost already makes long waits disproportionately expensive. Removing them leaves a fully
-observed MDP whose uncertainty is the arrival stream, which is enough for the planning comparison, and
-`pre_shot` (betting on future demand) stays as the anticipatory decision that should let MCTS / DQN beat
-dispatch rules like GcMu.
+Compared with the proposal, hidden customer patience, belief tracking over patience types and
+abandonment are removed. Customer patience types cannot be validated or calibrated (no data on patience
+distributions), at a robot café customers usually order and pay before preparation starts, so walking
+out is rare, and the quadratic wait cost already makes long waits disproportionately expensive. This
+leaves a fully observed MDP whose uncertainty is the arrival stream, with `pre_shot` (betting on future
+demand) as the anticipatory decision.
 
-**Already done in `cafe_env.py`:** no abandonment, no belief updates, no action-noise generator,
-no `resample_hidden_types`, no end-of-day abandonment; episode drains the queue after `T_END`.
-
-**Cleanup still needed if accepted (mostly S's modules):**
-- delete `env/belief.py` and `tests/test_belief.py`
-- `demand.py`: drop `sample_type`, `sample_patience` and the `ptype` / `patience` fields of `Arrival`
-- `entities.Order`: drop `belief`, `_ptype`, `_patience` (the env currently passes `0.0, None, None`)
-- `configs/default.yaml` + `config.py`: drop `prior_impatient`, `patience_mean_min`, the derived hazards
-- update the tests that reference those fields (`test_demand`, `test_config`, `test_entities`)
-- `mcts.py`: no root-sampling flag / value-of-information ablation; `metrics.py`: no abandonment rate
-- `observation.py`: no belief feature
-
-**Open questions:**
-1. Keep `R0`? Every customer is now served eventually, so it adds the same constant for every policy.
-2. Rename `c_abandon` to something like `reward_scale` (it no longer prices an abandonment).
-3. Load: with a simple oldest-first policy the default rush of 2.0/min gives 7.1% balking
-   (mean wait 1.7 min, p95 3.3 min); 1.6/min gives 2.4%, 1.3/min gives 0.5%. Coffee needs at least
-   MOVE + 5 = 6 ticks per cup, so the rush saturates near p ≈ 1/6 per tick (2/min). Tune with the baselines.
-4. Does the proposal / TA feedback require the POMDP part? If so, explain the change in the status update.
-
-## Model changes (adopted Nov 18)
-
-**Why.** In the first model the baselines could not be told apart and one trick dominated
-(100 evaluation seeds, rush 2.0/min; score = 100 x undiscounted reward). These numbers are from
-throw-away heuristics run outside the repo on the old model (S, Nov 13):
-
-| Policy (old model) | Score | vs. FIFO |
-|---|---|---|
-| FIFO | 2342 | – |
-| GcMu | 2312 | −30 ± 41 |
-| pull a shot whenever someone waits (coffee machine first) | 4202 | +1860 ± 218 |
-| … and always keep 2 shots on the shelf | 4954 | +2612 ± 281 |
-
-- **Sequencing is not a lever.** Every drink needs the same time at the only bottleneck (coffee), so
-  oldest-first is close to optimal. Drink-specific coffee times did not separate FIFO and GcMu either.
-- **Shots added capacity for free.** A finished cup blocks the coffee machine until the arm moves it
-  (7 ticks per coffee, 1.70 drinks/min when saturated); a finished shot left by itself (6 ticks,
-  1.98 drinks/min). FIFO and GcMu never pull shots, so MCTS / DQN would have won by finding this one
-  trick, not by anticipating demand.
-
-**Adopted**
-
-1. **No free capacity from shots** (`cafe_env.py`, `_apply`): a finished shot needs one more tick to
-   reach the shelf. Cups and shots have the same 7-tick machine cycle, and a shot only helps if it was
-   pulled *before* the customer came. `tests/test_shot_capacity.py` checks the saturated throughput.
-2. **Sharper bet** (`configs/default.yaml`): `shot_expiry_ticks: 12` (1 min) and `c_waste: 1.0`.
-
-**Baselines in the changed model** (our code, `scripts/run_baselines.py`, 100 seeds, mean ± 95% CI;
-differences are paired on the same customer streams):
-
-| Policy | Score (rush 2.0) | vs. FIFO | Mean wait (min) | Lost (%) | Wasted shots | vs. FIFO at rush 1.6 |
-|---|---|---|---|---|---|---|
-| FIFO | 2342 ± 440 | – | 1.72 | 6.5 | 0 | – |
-| GcMu | 2312 ± 436 | −30 ± 41 | 1.72 | 6.5 | 0 | −5 ± 17 |
-| ShotQueue (shot whenever someone waits) | 2021 ± 442 | −322 ± 45 | 1.82 | 7.0 | 0 | −280 ± 40 |
-| AlwaysK (keep 2 shots whenever idle) | 1414 ± 435 | −928 ± 132 | 1.30 | 5.2 | 19.4 | −1365 ± 129 |
-| RushK (keep 2 shots from 2 min before the rush to its end) | 2963 ± 431 | +621 ± 88 | 1.55 | 5.4 | 0.9 | +331 ± 97 |
-| Random | −3605 ± 631 | −5947 ± 294 | 2.02 | 12.4 | 14.7 | −4206 ± 359 |
-
-Shots while customers queue no longer help, blind stocking hurts, and only stocking at the right time
-pays. **RushK is the baseline the planners and DQN have to beat.** It uses the known rush window.
-
-**Not planned:** more noise without a decision behind it (random dispense times, spills) and
-drink-specific coffee times.
-
-**Evaluation note.** `return` is discounted from t = 0 with γ = 0.99 per tick, so the weight of a reward
-halves every 69 ticks (5.8 min) and the rush (ticks 180–420) enters with weights between 0.16 and 0.015.
-Report the undiscounted metrics and `score` (both in `metrics.py`); keep γ for planning and learning.
+Some names of the old model are still in the code and do not change the rules of the café: the fields `ptype`
+and `patience` of `Arrival`, `belief`, `_ptype` and `_patience` of `Order`, and the config keys
+`demand.patience_mean_min`, `demand.prior_impatient`, `cafe.dispense_noise` and `cafe.n_arms`. The
+patience draws in `demand.generate_episode` are kept on purpose: they are part of the random stream, so
+removing them, or changing the two patience keys, would change the customers of every seed and the
+reported numbers. `reward.c_abandon` is
+only a scale constant of the reward.
 
 ## Variants
 
 Both are switched on by config keys. With the defaults the simulation is exactly the one-machine café
 with a known rush; `tests/test_hidden_rush.py` pins this with a known FIFO score (seed 1000: 1412.35).
 
-### Hidden rush (implemented)
+### Hidden rush
 
 - **Config:** `demand.rush_start_range_min: [10, 30]` (default `null` = fixed window). The rush keeps
   its length `rush_window_min[1] - rush_window_min[0]`; its start is uniform over the range, drawn
@@ -409,7 +390,7 @@ with a known rush; `tests/test_hidden_rush.py` pins this with a known FIFO score
 - **Baseline:** `BeliefK` keeps k shots while `P(rush within lead_ticks) > threshold`
   (k = 2, lead 12 ticks, threshold 0.2). With a known window and RushK's lead it equals RushK.
 
-### Several coffee machines (implemented)
+### Several coffee machines
 
 - **Config:** `cafe.n_coffee_machines` (default 1). `configs/two_machines.yaml` sets 2 and raises the
   demand to 1.6 / 3.5 per minute.
@@ -422,12 +403,4 @@ with a known rush; `tests/test_hidden_rush.py` pins this with a known FIFO score
   per variant.
 - **Tests:** `tests/test_multi_machine.py`.
 
-### Several arms (planned)
-
-`cafe.n_arms` is read and validated but the env still has one arm. Plan: `self.arms` = busy-until tick
-per arm; `arm_free_at` becomes a property (read: earliest free arm; write: all arms); every place that
-sets `arm_free_at` after an action occupies one free arm instead. `step` can then return `tau = 0`
-when two arms are free in the same tick. Arms have no positions, so they are interchangeable: a second
-arm adds capacity but no new kind of decision.
-
-**Next steps:** see [TODO.md](TODO.md).
+A second robot arm is not implemented: `cafe.n_arms` is read and validated, but the env has one arm.

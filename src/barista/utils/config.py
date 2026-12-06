@@ -31,7 +31,7 @@ Legacy keys:
     - demand.patience_mean_min, demand.prior_impatient: the env ignores patience, but
       demand.generate_episode still draws a type and a patience per customer. Do not remove or
       change them: the draws are part of the random stream, so the customers of a seed could change.
-    - cafe.dispense_noise, cafe.n_arms (the env has one arm), mcts.root_sampling: no effect.
+    - cafe.dispense_noise, cafe.n_arms (the env has one arm): no effect.
 """
 
 import yaml

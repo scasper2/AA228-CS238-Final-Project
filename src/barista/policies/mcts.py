@@ -1,22 +1,23 @@
 """
-Open-loop UCT (Kocsis & Szepesvári 2006) with root sampling of hidden types.
+Open-loop UCT (Kocsis & Szepesvári 2006).
 
-Nodes are keyed by action sequences h; every iteration re-simulates from a fresh clone
-with new randomness, so no explicit chance nodes are needed.
+Nodes are keyed by action sequences h; every iteration re-simulates one sampled future from a
+fresh clone, so no explicit chance nodes are needed.
 
 Per decision:
-    for n_iter iterations:
+    t_end = env.t + horizon_ticks
+    seeds = `scenarios` seeds, drawn once (0 = a new seed in every iteration)
+    for i in range(n_iter):
         sim = env.clone()
-        sim.reseed(new seed)                 # new FUTURE arrivals
-        sim.resample_hidden_types(rng)       # POMDP part: types + residual patience from beliefs
+        sim.reseed(seeds[i % scenarios])     # future arrivals; all actions share the same futures
         simulate(sim, h=(), t_end)
-    return argmax_a Q[((), a)] over env.valid_actions()
+    return argmax_a Q[((), a)] over the tried valid actions
 
-simulate(sim, h, d):
-    leaf (Nh[h] == 0)  -> expand and return rollout(sim, d) with GcMu
+simulate(sim, h, t_end):                     # stops at tick t_end
+    leaf (Nh[h] == 0)  -> expand and return rollout(sim, t_end) with the rule in mcts.rollout (RushK)
     else               -> untried valid action first, otherwise UCB1:
                           Q[h,a] + c * sqrt(log Nh[h] / N[h,a])
-    q = R + gamma**tau * simulate(sim, h + (a,), d - 1)
+    q = R + gamma**tau * simulate(sim, h + (a,), t_end)
     incremental mean update of Q[h,a]; increment N[h,a], Nh[h]
 """
 

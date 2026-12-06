@@ -9,7 +9,7 @@ Rule-based policies.
     rushk      alwaysk, but shots only from lead_ticks before the known rush window to its end
     beliefk    alwaysk, but shots only while P(rush within lead_ticks) > threshold (hidden rush)
 
-RushK is the base rule of the scenario rollout and the rollout policy of MCTS, so keep it fast.
+RushK is the base rule of the scenario rollout and the rollout policy of MCTS.
 """
 
 from barista.policies.base import Policy

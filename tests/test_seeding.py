@@ -1,5 +1,5 @@
 """
-Tests for barista.utils.seeding (spec: docstring of src/barista/utils/seeding.py).
+Tests for barista.utils.seeding.
 """
 import random
 from pathlib import Path

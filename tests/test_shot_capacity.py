@@ -1,9 +1,9 @@
 """
-Model change 1: pre-pulled shots must not add machine capacity.
+Pre-pulled shots must not add machine capacity.
 
 A finished shot needs one more tick to reach the shelf, so the coffee machine has the same cycle
 with shots as with cups. In a saturated café, routing every coffee through shots (ShotQueue) must
-therefore not deliver more drinks than plain FIFO. Before the change it delivered about 17 % more.
+therefore not deliver more drinks than plain FIFO.
 """
 from pathlib import Path
 
